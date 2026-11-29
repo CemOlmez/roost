@@ -67,7 +67,9 @@ func TailscaleConnected() step.Step {
 			if st, err := tailscale.GetStatus(ctx, env.Host); err == nil && st.Running() {
 				return nil
 			}
-			env.UI.Hint("A login link will appear — open it and sign in with the same account as your phone.")
+			env.UI.Hint("A login link will appear. Open it and sign in with the same account as your phone.")
+			env.UI.Hint("No Tailscale account yet? That page creates one for free (sign in with Google, Microsoft, GitHub or Apple).")
+			env.UI.Hint("roost carries on by itself once you're signed in.")
 			return sudo(ctx, env, "tailscale", "up")
 		},
 	}
@@ -97,7 +99,11 @@ func Phone() step.Step {
 				target = env.Config.Box
 			}
 			return []string{
-				"On your phone install: Claude (Remote Control), Tailscale (same account), Termius (terminal).",
+				"On your phone, install and sign in:",
+				"  • Tailscale, with the same account as this machine: https://tailscale.com/download",
+				"  • Claude, with your Claude account (this is how you reach Remote Control): https://claude.ai/download",
+				"  • Termius (optional), for a plain terminal: https://termius.com/download",
+				"Then open Tailscale on the phone and make sure it says Connected.",
 				fmt.Sprintf("In Termius add host %q, user %q — Tailscale SSH logs you in, no password or key.", target, env.Host.Username()),
 			}
 		},

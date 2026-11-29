@@ -111,6 +111,22 @@ func (u *UI) Ask(question, def string) string {
 	return def
 }
 
+// Prompt shows a free-form prompt and returns the trimmed answer. ok is false
+// when there is no one to answer (--yes, or input closed), so callers can
+// stop waiting instead of looping forever.
+func (u *UI) Prompt(question string) (answer string, ok bool) {
+	if u.Yes {
+		return "", false
+	}
+	u.Printf("  %s ", question)
+	line, err := u.in.ReadString('\n')
+	if err != nil && line == "" {
+		u.Println()
+		return "", false
+	}
+	return strings.TrimSpace(line), true
+}
+
 func (u *UI) read(prompt string) string {
 	u.Printf("%s", prompt)
 	line, err := u.in.ReadString('\n')

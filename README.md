@@ -106,12 +106,13 @@ Choose **box** and accept the name `devbox`. Roost then goes through its checkli
 **What to expect along the way:**
 - Roost asks before each fix: press **Enter** for yes.
 - When it needs `sudo`, it asks for your **Ubuntu password**.
-- It prints a **Tailscale login link**. Open it and sign in with the same account as your phone.
+- It prints a **Tailscale login link**. Open it and sign in (no account yet? That page creates a free one). Roost carries on by itself once you're in.
+- It prints a **Claude login link** the same way. No subscription yet? It gives you the link to get one first.
+- For anything only you can do (install the phone apps, Windows auto-login), it shows the steps with direct links, then waits: do it, come back, press **Enter**, and Roost checks it and moves on. Type `s` to skip one for now.
 - If it stops with **"restart WSL"** and you didn't start from `install.ps1`, open PowerShell, run `wsl --shutdown`, reopen Ubuntu, and run `roost init` again. (`install.ps1` does this for you.)
-- When it says **"Run claude, type /login"**, do that, then run `roost init` again.
 - On a Windows PC, click **Yes** on the administrator (UAC) prompt.
 
-**After the first run, close Ubuntu and open it again**, so that `roost` and `claude` are on your PATH. Then repeat `roost init` until it says **All set** (or only the `[your action]` items remain). It only ever touches what isn't set up yet.
+**After the first run, close Ubuntu and open it again**, so that `roost` and `claude` are on your PATH. If you skipped anything, run `roost init` again any time; it says **All set** when everything is done. It only ever touches what isn't set up yet.
 
 **2. On your laptop:** run the same install command (PowerShell on Windows, `curl … | sh` on Linux) and choose **client**. Then:
 

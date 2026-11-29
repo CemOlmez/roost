@@ -34,8 +34,8 @@ func TestCatalogIsWellFormed(t *testing.T) {
 		if s.Fix == nil && s.Manual == nil {
 			t.Errorf("step %q has neither Fix nor Manual — the user would get no help", s.ID)
 		}
-		if s.Confirmable && s.Fix != nil {
-			t.Errorf("step %q is Confirmable but also auto-fixable", s.ID)
+		if s.MarkDone != nil && s.Fix != nil {
+			t.Errorf("step %q is confirmed by hand but also auto-fixable", s.ID)
 		}
 		if seen[s.ID] {
 			t.Errorf("duplicate step ID %q", s.ID)
@@ -124,7 +124,31 @@ func TestVendorInstallers(t *testing.T) {
 
 func TestClaudeLoggedIn(t *testing.T) {
 	t.Parallel()
-	h := hosttest.New()
+	const status = "/usr/bin/claude auth status --json"
+	for _, tc := range []struct {
+		name, out string
+		ok        bool
+		detail    string
+	}{
+		{"subscription", `{"loggedIn":true,"authMethod":"claude.ai"}`, true, ""},
+		{"logged out", `{"loggedIn":false,"authMethod":"none"}`, false, "not logged in"},
+		{"api key", `{"loggedIn":true,"authMethod":"api_key"}`, false, "needs a Claude subscription"},
+	} {
+		h := hosttest.New().Bin("claude").On(status, tc.out, nil)
+		r := ClaudeLoggedIn().Check(ctx, env(h, config.RoleBox))
+		if r.OK != tc.ok || !strings.Contains(r.Detail, tc.detail) {
+			t.Errorf("%s: got %+v", tc.name, r)
+		}
+	}
+
+	// No claude at all.
+	if r := ClaudeLoggedIn().Check(ctx, env(hosttest.New(), config.RoleBox)); r.OK {
+		t.Error("passed without claude installed")
+	}
+
+	// Older claude without `auth status`: the credentials file decides, and
+	// CLAUDE_CONFIG_DIR is honoured.
+	h := hosttest.New().Bin("claude")
 	e := env(h, config.RoleBox)
 	if r := ClaudeLoggedIn().Check(ctx, e); r.OK {
 		t.Error("passed without credentials")
@@ -133,6 +157,17 @@ func TestClaudeLoggedIn(t *testing.T) {
 	h.File("/data/claude/.credentials.json", "{}")
 	if r := ClaudeLoggedIn().Check(ctx, e); !r.OK {
 		t.Errorf("CLAUDE_CONFIG_DIR not honoured: %+v", r)
+	}
+}
+
+func TestClaudeLoginFixRunsLogin(t *testing.T) {
+	t.Parallel()
+	h := hosttest.New().Bin("claude").On("/usr/bin/claude auth login --claudeai", "", nil)
+	if err := ClaudeLoggedIn().Fix(ctx, env(h, config.RoleBox)); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Ran("/usr/bin/claude auth login --claudeai") {
+		t.Errorf("login not run; calls: %v", h.Calls)
 	}
 }
 

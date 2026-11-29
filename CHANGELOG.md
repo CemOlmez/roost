@@ -7,6 +7,9 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 ### Added
 - `install.ps1`, a Windows starting point (`irm …/install.ps1 | iex` in PowerShell, no admin): checks the Windows build, CPU virtualization and Ethernet; installs WSL (one UAC prompt, resumes after the restart) and Ubuntu when missing; lets you pick which WSL distro roost uses; then installs roost inside it and runs `roost init`, restarting WSL itself when a step asks for it. `ROOST_DRY_RUN=1` explains without changing anything.
 
+- `roost init` no longer stops at steps only you can do. It shows direct links (app downloads, account sign-up), waits for you to press Enter, checks again and carries on. Type `s` to skip. For the BIOS step it asks "Done this already?".
+- The Claude login is now a step roost runs for you (`claude auth login`), and the check uses `claude auth status`, which also catches an API-key login. Remote Control needs a subscription.
+
 ### Changed
 - `roost init` exits with code **3** when it stopped because WSL must be restarted (was 1), so scripts can restart and re-run it.
 

@@ -97,9 +97,8 @@
     Write-Host ''
     Write-Host 'roost - your dev box, reachable from anywhere' -ForegroundColor White
     Write-Host '  This gets Windows ready (WSL + Ubuntu), then hands over to roost init.'
-    Write-Host '  It asks before every change. Have these ready, roost will ask for them later:'
-    Hint '- a Claude subscription (Pro or Max) and a free Tailscale account (tailscale.com)'
-    Hint '- on your phone: the Claude and Tailscale apps, signed in'
+    Write-Host '  It asks before every change. When you need to sign in or create an account'
+    Write-Host '  (Tailscale, Claude, the phone apps), roost shows the link, waits for you, then checks.'
     if ($dry) { Write-Host '  DRY RUN: nothing will be changed.' -ForegroundColor Cyan }
 
     # 1. This machine --------------------------------------------------------

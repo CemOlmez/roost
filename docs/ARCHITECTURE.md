@@ -43,7 +43,8 @@ type Step struct {
     WSLOnly bool                                    // skipped on plain Linux / VPS / Pi
     Check   func(context.Context, *Env) Result      // must not change anything
     Fix     func(context.Context, *Env) error       // nil → manual step
-    Manual  func(context.Context, *Env) []string    // instructions when the user must act
+    Manual  func(context.Context, *Env) []string    // instructions (with links) when the user must act
+    MarkDone func(context.Context, *Env) error      // set when the state can't be detected (BIOS)
 }
 ```
 
@@ -53,7 +54,10 @@ type Step struct {
 |---|---|---|---|
 | pass | — | ✓ | ✓ |
 | fail | yes | ✗ + detail | ✗, ask "Fix this now?", fix, re-check |
-| fail | no | ! + instructions | ! + instructions |
+| fail | no | ! + instructions | ! + instructions, then **waits**: "Press Enter when done" → re-check, repeat until it passes or the user types `s` |
+| fail | no, has `MarkDone` | ! + instructions | ! + instructions, "Done this already?" → `MarkDone`, re-check |
+
+So a first run is one pass: the user signs in or installs a phone app when asked, presses Enter, and init carries on, without re-running it. Waiting never happens in `doctor`, with `--yes`, or when input is closed (`ui.Prompt` reports that).
 
 A fix that only takes effect after a restart (enabling systemd in WSL) returns an error wrapping `step.ErrRestartRequired`. The run stops there and tells the user what to do.
 

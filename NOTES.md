@@ -6,6 +6,19 @@ true; this says how it got that way.
 
 ---
 
+## 2026-11-29 — init waits for you instead of stopping
+
+**Why:** the author asked that account and login steps work like a guided flow. Roost gives the link (including where to sign up), you do it, come back, press a key, Roost checks and moves on. Before, init printed instructions and you had to re-run it.
+
+**Shipped:**
+- Engine: in `init`, a manual step prints its instructions, then loops on "Press Enter when done to check again, or type s to skip" until `Check` passes. Steps whose state can't be detected (BIOS) have `Step.MarkDone` instead of the old `Confirmable` flag; init asks "Done this already?" and records it. Never waits in `doctor`, with `--yes`, or on closed input (`ui.Prompt` returns ok=false, so there's no infinite loop).
+- `claude-login` is now auto-fixed with `claude auth login --claudeai` and checked with `claude auth status --json` (`loggedIn` + `authMethod == "claude.ai"`). This catches API-key logins, which can't use Remote Control. It falls back to the credentials file for older Claude Code. Verified live on the laptop: `claude-login ok`.
+- Links: Tailscale/Claude/Termius download pages, claude.ai/upgrade, and Tailscale's free signup via the login page.
+
+**Not changed:** the BIOS still needs a reboot, so the user can't do it mid-run. It stays "do it later, then `roost confirm bios`" unless it's already done.
+
+---
+
 ## 2026-11-29 — Windows starting point (`install.ps1`)
 
 **Why:** the README's "Before you start" made users install WSL and Ubuntu by hand before roost could help. The author asked that roost itself say what's missing and install it.

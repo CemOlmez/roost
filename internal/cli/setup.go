@@ -145,7 +145,7 @@ func newConfirmCmd(app *App) *cobra.Command {
 		ValidArgs: []string{"bios"},
 		RunE: func(_ *cobra.Command, args []string) error {
 			s, ok := steps.ByID(args[0])
-			if !ok || !s.Confirmable {
+			if !ok || s.MarkDone == nil {
 				return fmt.Errorf("%q can't be confirmed by hand — roost checks it itself (try: roost confirm bios)", args[0])
 			}
 			if err := steps.Confirm(app.Host, s.ID); err != nil {

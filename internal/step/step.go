@@ -54,9 +54,10 @@ type Step struct {
 	Fix func(context.Context, *Env) error
 	// Manual returns instructions for steps the user has to do themselves.
 	Manual func(context.Context, *Env) []string
-	// Confirmable means the state can't be detected and the user marks it
-	// done with `roost confirm <id>`; Check must read that confirmation.
-	Confirmable bool
+	// MarkDone is set when the state can't be detected (BIOS settings): it
+	// records the user's word that it's done, which Check then reads. init
+	// offers it inline; `roost confirm <id>` calls it later.
+	MarkDone func(context.Context, *Env) error
 }
 
 // ErrRestartRequired is returned by a Fix that only takes effect after the

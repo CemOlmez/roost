@@ -3,6 +3,7 @@ package steps
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -54,14 +55,41 @@ func ClaudeLoggedIn() step.Step {
 		ID:    "claude-login",
 		Title: title("Claude Code logged in with a Claude subscription (API keys can't use Remote Control)"),
 		Roles: both,
-		Check: func(_ context.Context, env *step.Env) step.Result {
-			if env.Host.Exists(filepath.Join(claudeConfigDir(env), ".credentials.json")) {
-				return step.Pass()
+		Check: func(ctx context.Context, env *step.Env) step.Result {
+			claude := claudeBin(env)
+			if claude == "" {
+				return step.Failf("Claude Code is not installed yet")
 			}
-			return step.Failf("not logged in")
+			// `auth status --json` exits 1 when logged out but still prints JSON.
+			out, _ := env.Host.Run(ctx, claude, "auth", "status", "--json")
+			var st struct {
+				LoggedIn   bool   `json:"loggedIn"`
+				AuthMethod string `json:"authMethod"`
+			}
+			if err := json.Unmarshal([]byte(out), &st); err != nil {
+				// Older Claude Code without `auth status`: fall back to the credentials file.
+				if env.Host.Exists(filepath.Join(claudeConfigDir(env), ".credentials.json")) {
+					return step.Pass()
+				}
+				return step.Failf("not logged in")
+			}
+			switch {
+			case !st.LoggedIn:
+				return step.Failf("not logged in")
+			case st.AuthMethod != "claude.ai":
+				return step.Failf(fmt.Sprintf("logged in with %s, but Remote Control needs a Claude subscription login (claude auth logout, then roost init)", st.AuthMethod))
+			}
+			return step.Pass()
 		},
-		Manual: func(context.Context, *step.Env) []string {
-			return []string{"Run  claude , type  /login  and follow the link. Then run  roost init  again."}
+		Fix: func(ctx context.Context, env *step.Env) error {
+			claude := claudeBin(env)
+			if claude == "" {
+				return errors.New("install Claude Code first")
+			}
+			env.UI.Hint("A login link will appear. Open it and sign in to your Claude account.")
+			env.UI.Hint("No subscription yet? Get Pro or Max at https://claude.ai/upgrade first, then come back.")
+			env.UI.Hint("roost checks the login by itself when you're done.")
+			return env.Host.RunTTY(ctx, claude, "auth", "login", "--claudeai")
 		},
 	}
 }

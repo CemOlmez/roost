@@ -20,14 +20,14 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | `tailscale-installed` | tailscale CLI | B C | | auto (official script) | `LookPath` |
 | `tailscale-connected` | connected, reachable as `name` (detects `name-1` duplicates), Tailscale SSH on | B C | | auto (`tailscale set`, then bare `up` if down) | `status --json` DNSName, `debug prefs` |
 | `claude-installed` | Claude Code CLI | B C | | auto (official script) | `LookPath`, `~/.local/bin/claude` |
-| `claude-login` | subscription login | B C | | manual (`/login`) | `$CLAUDE_CONFIG_DIR/.credentials.json` |
+| `claude-login` | subscription login (not an API key) | B C | | auto (`claude auth login --claudeai`, prints the link + signup URL) | `claude auth status --json` (`loggedIn`, `authMethod == claude.ai`); falls back to `$CLAUDE_CONFIG_DIR/.credentials.json` on older Claude Code |
 | `linger` | user services run without a session | B | | auto (`loginctl`) | `loginctl show-user` |
 | `remote-control` | `roost-rc` user service running Claude in tmux socket `roost-rc`, unit up to date | B | | auto (unit + systemctl) | rendered template == file, `is-active`, `tmux -L roost-rc has-session` |
 | `wslconfig` | `.wslconfig` `vmIdleTimeout=-1` | B | ✓ | auto (backup + edit) | `ini.Get` on Windows profile |
 | `windows-host` | RoostKeepAlive task for *this* user, no AC sleep, hibernate off; WoL best effort | B | ✓ | auto (UAC, `roost-windows.ps1` via `-EncodedCommand`) | task principal + registry + hex powercfg |
-| `windows-autologon` | Windows logs in by itself | B | ✓ | manual (Sysinternals Autologon) | Winlogon `AutoAdminLogon` |
-| `bios` | power on after AC loss, WoL | B | ✓ | manual, `Confirmable` (`roost confirm bios`) | marker file |
-| `phone` | a phone on the tailnet | B C | | manual (apps) | tailnet peer OS android/iOS |
+| `windows-autologon` | Windows logs in by itself | B | ✓ | manual (Sysinternals Autologon); init waits and re-checks | Winlogon `AutoAdminLogon` |
+| `bios` | power on after AC loss, WoL | B | ✓ | manual, `MarkDone` (init asks "Done this already?", or later `roost confirm bios`) | marker file |
+| `phone` | a phone on the tailnet | B C | | manual (app download links); init waits and re-checks | tailnet peer OS android/iOS |
 
 ## Naming
 

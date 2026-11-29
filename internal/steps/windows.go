@@ -171,6 +171,7 @@ func WindowsAutologon() step.Step {
 			return []string{
 				"Download Autologon from Microsoft: https://learn.microsoft.com/sysinternals/downloads/autologon",
 				"Run it, enter your Windows password, click Enable. (roost never sees your password.)",
+				"Then come back here: roost checks it straight away.",
 			}
 		},
 	}
@@ -179,11 +180,13 @@ func WindowsAutologon() step.Step {
 // BIOS: power on after power loss + wake-on-LAN. Can't be detected, so the user confirms it.
 func BIOS() step.Step {
 	return step.Step{
-		ID:          "bios",
-		Title:       title("BIOS: PC powers on after a power cut, wake-on-LAN enabled"),
-		Roles:       boxOnly,
-		WSLOnly:     true,
-		Confirmable: true,
+		ID:      "bios",
+		Title:   title("BIOS: PC powers on after a power cut, wake-on-LAN enabled"),
+		Roles:   boxOnly,
+		WSLOnly: true,
+		MarkDone: func(_ context.Context, env *step.Env) error {
+			return Confirm(env.Host, "bios")
+		},
 		Check: func(_ context.Context, env *step.Env) step.Result {
 			if env.Host.Exists(confirmedPath(env.Host, "bios")) {
 				return step.Pass()
@@ -202,7 +205,7 @@ func BIOS() step.Step {
 				"  • Wake on LAN (or Power On by PCI-E)                         → Enabled",
 				"  • ErP / EuP Ready                                            → Disabled",
 				fmt.Sprintf("Search \"%s restore on AC power loss\" for the exact menu.", board),
-				"When done, run:  roost confirm bios",
+				"This needs a reboot into the BIOS, so it's fine to do it later, then run:  roost confirm bios",
 			}
 		},
 	}

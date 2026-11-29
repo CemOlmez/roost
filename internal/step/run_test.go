@@ -128,3 +128,79 @@ func TestRunManualStep(t *testing.T) {
 		t.Error("manual step stopped the run")
 	}
 }
+
+// manualStep needs the user; done flips when they've acted.
+func manualStep(id string) (Step, *bool) {
+	done := false
+	return Step{
+		ID: id, Title: title(id), Roles: []config.Role{config.RoleBox},
+		Check: func(context.Context, *Env) Result {
+			if done {
+				return Pass()
+			}
+			return Failf("not signed in")
+		},
+		Manual: func(context.Context, *Env) []string { return []string{"sign in at https://example.com"} },
+	}, &done
+}
+
+func TestRunWaitsForManualStep(t *testing.T) {
+	t.Parallel()
+	// First Enter: still not done. Second Enter: done.
+	env, out := newEnv(config.RoleBox, false, "\n\n")
+	s, done := manualStep("login")
+	calls := 0
+	check := s.Check
+	s.Check = func(ctx context.Context, e *Env) Result {
+		calls++
+		if calls == 3 { // initial check, first re-check, then the user is done
+			*done = true
+		}
+		return check(ctx, e)
+	}
+	rep := Run(context.Background(), env, []Step{s}, ModeFix)
+	if !rep.Healthy() {
+		t.Errorf("not healthy after the user finished: %+v\n%s", rep, out)
+	}
+	if !strings.Contains(out.String(), "not yet: not signed in") || !strings.Contains(out.String(), "https://example.com") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestRunManualStepSkipAndClosedInput(t *testing.T) {
+	t.Parallel()
+	for _, answers := range []string{"s\n", ""} {
+		env, _ := newEnv(config.RoleBox, false, answers)
+		s, _ := manualStep("login")
+		rep := Run(context.Background(), env, []Step{s}, ModeFix)
+		if rep.Count(StatusManual) != 1 {
+			t.Errorf("answers %q: report = %+v", answers, rep)
+		}
+	}
+}
+
+func TestRunManualStepNeverWaitsInCheckMode(t *testing.T) {
+	t.Parallel()
+	env, out := newEnv(config.RoleBox, false, "\n")
+	s, _ := manualStep("login")
+	Run(context.Background(), env, []Step{s}, ModeCheck)
+	if strings.Contains(out.String(), "Press Enter") {
+		t.Errorf("doctor waited for input:\n%s", out)
+	}
+}
+
+func TestRunMarkDone(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		answers string
+		want    bool
+	}{{"y\n", true}, {"\n", false}} {
+		env, _ := newEnv(config.RoleBox, false, tc.answers)
+		s, done := manualStep("bios")
+		s.MarkDone = func(context.Context, *Env) error { *done = true; return nil }
+		rep := Run(context.Background(), env, []Step{s}, ModeFix)
+		if rep.Healthy() != tc.want {
+			t.Errorf("answers %q: healthy=%v want %v", tc.answers, rep.Healthy(), tc.want)
+		}
+	}
+}

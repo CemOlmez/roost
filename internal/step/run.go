@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Mode selects what Run does with failing steps.
@@ -90,6 +91,10 @@ func runOne(ctx context.Context, env *Env, s Step, mode Mode) (o Outcome, restar
 			}
 		}
 		o.Status, o.Detail = StatusManual, res.Detail
+		if mode == ModeFix && waitForUser(ctx, env, s) {
+			u.OK("done")
+			o.Status, o.Detail = StatusOK, ""
+		}
 		return o, false
 	}
 
@@ -122,6 +127,36 @@ func runOne(ctx context.Context, env *Env, s Step, mode Mode) (o Outcome, restar
 	}
 	u.Fail("still not right" + suffix(o.Detail))
 	return o, false
+}
+
+// waitForUser lets the user do a manual step right now (sign in, install a
+// phone app) instead of re-running init: it waits for Enter, checks again,
+// and repeats until the check passes or the user skips. Steps whose state
+// can't be detected ask once and record the answer instead.
+func waitForUser(ctx context.Context, env *Env, s Step) bool {
+	u := env.UI
+	if s.MarkDone != nil {
+		if !u.Confirm("Done this already?", false) {
+			return false
+		}
+		if err := s.MarkDone(ctx, env); err != nil {
+			u.Fail(fmt.Sprintf("could not record it: %v", err))
+			return false
+		}
+		return s.Check(ctx, env).OK
+	}
+	for ctx.Err() == nil {
+		ans, ok := u.Prompt("Press Enter when done to check again, or type s to skip for now:")
+		if !ok || strings.HasPrefix(strings.ToLower(ans), "s") {
+			return false
+		}
+		res := s.Check(ctx, env)
+		if res.OK {
+			return true
+		}
+		u.Fail("not yet" + suffix(res.Detail))
+	}
+	return false
 }
 
 func suffix(detail string) string {
