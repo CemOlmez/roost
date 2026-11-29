@@ -85,6 +85,9 @@ func runOne(ctx context.Context, env *Env, s Step, mode Mode) (o Outcome, restar
 
 	if s.Fix == nil {
 		u.Warn(title + "  " + u.Bold("[your action]"))
+		if res.Detail != "" {
+			u.Hint(res.Detail)
+		}
 		if s.Manual != nil {
 			for _, line := range s.Manual(ctx, env) {
 				u.Hint(line)

@@ -6,6 +6,27 @@ true; this says how it got that way.
 
 ---
 
+## 2026-11-29 — Setup is tested, not just configured
+
+**Why:** the author asked that every setup item be automatic and then *proven*: pings, logins, the PC actually coming back on.
+
+**Finding (resolves the old MVP question "does Remote Control run headless?"):** it doesn't, as-is. On the first run in a folder, `claude remote-control` asks `Trust <dir>? [y/N]` and waits, so under systemd it would have sat there forever and never connected. Seen live on the laptop: a probe in a separate tmux socket and a scratch folder, named `roost-probe`, about 20 s, then killed. Once answered, the screen shows `✔ Connected` and `…claude.ai/code?environment=…`.
+
+**Shipped:**
+- `remote-control-connected` (box): reads the tmux pane. Its Fix waits up to 45 s and answers the trust question with `send-keys y Enter`, **only after asking the user**, because it grants sessions read/write/exec there.
+- `box-reachable`, `box-healthy` (client): `tailscale ping`, then `ssh -o BatchMode=yes … roost doctor --json` on the box. BatchMode means a check fails instead of hanging on a prompt.
+- `roost test reboot | power-cut` (client): healthy first, then take it down (remote `shutdown.exe /r` via interop, or the user pulls the plug), then watch offline → online (15 min) → remote doctor healthy (10 min), with timings and a likely cause per failed stage. A power-cut pass runs `roost confirm bios` on the box, so the BIOS step is proven rather than taken on trust.
+- Fake host: `OnSeq` for changing results. App `Now`/`Sleep` for a fake clock.
+
+**Decisions:**
+- **Live checks are ordinary steps** at the end of the checklist, not a separate command. `init` then ends with proof, and the wait loop (previous entry) covers "switch the box on, press Enter".
+- **Disruptive tests are explicit commands**, never part of init/doctor. The reboot test defaults to No.
+- **Wake from the phone stays blocked on the waker choice** (smart plug vs Pi). With a smart plug, `test power-cut` already proves it.
+
+**Live run on the laptop:** `doctor` shows `box-reachable` and `box-healthy` as needing action, with reasons (no devbox yet). It takes about 12 s, mostly the SSH timeout.
+
+---
+
 ## 2026-11-29 — init waits for you instead of stopping
 
 **Why:** the author asked that account and login steps work like a guided flow. Roost gives the link (including where to sign up), you do it, come back, press a key, Roost checks and moves on. Before, init printed instructions and you had to re-run it.

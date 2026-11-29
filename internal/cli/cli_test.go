@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cemolmez/roost/internal/config"
 	"github.com/cemolmez/roost/internal/host/hosttest"
@@ -16,7 +17,13 @@ import (
 func run(t *testing.T, h *hosttest.Fake, stdin string, args ...string) (string, int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	app := &App{Host: h, In: strings.NewReader(stdin), Out: &out, Err: &errOut, Version: "test", Commit: "abc"}
+	// A fake clock: every sleep moves time forward instantly.
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	app := &App{
+		Host: h, In: strings.NewReader(stdin), Out: &out, Err: &errOut, Version: "test", Commit: "abc",
+		Now:   func() time.Time { return now },
+		Sleep: func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil },
+	}
 	code := Execute(context.Background(), app, args)
 	return out.String() + errOut.String(), code
 }
@@ -28,8 +35,18 @@ func healthyClient() *hosttest.Fake {
 		File("/proc/sys/kernel/osrelease", "6.1.0-generic").
 		File("/home/dev/.claude/.credentials.json", "{}").
 		On("tailscale status --json", `{"BackendState":"Running","Self":{"HostName":"laptop","OS":"linux"},"Peer":{"p":{"HostName":"phone","OS":"android"}}}`, nil).
-		On("tailscale debug prefs", `{"RunSSH":true,"OperatorUser":"dev"}`, nil)
+		On("tailscale debug prefs", `{"RunSSH":true,"OperatorUser":"dev"}`, nil).
+		On(pingBox, "pong", nil).
+		On(sshDoctor, boxHealthy, nil)
 }
+
+const (
+	pingBox    = "tailscale ping --c 1 --timeout 3s devbox"
+	sshPrefix  = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@devbox "
+	sshDoctor  = sshPrefix + "$HOME/.local/bin/roost doctor --json"
+	boxHealthy = `{"steps":[{"id":"remote-control-connected","title":"x","status":"ok"}]}`
+	boxSick    = `{"steps":[{"id":"remote-control-connected","title":"x","status":"broken"}]}`
+)
 
 func TestVersion(t *testing.T) {
 	t.Parallel()
@@ -162,5 +179,71 @@ func TestExitCodes(t *testing.T) {
 		if got := exitCode(tc.err); got != tc.want {
 			t.Errorf("exitCode(%v) = %d, want %d", tc.err, got, tc.want)
 		}
+	}
+}
+
+func clientConfigured(t *testing.T) *hosttest.Fake {
+	t.Helper()
+	h := healthyClient()
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestPowerCutTestPasses(t *testing.T) {
+	t.Parallel()
+	h := clientConfigured(t)
+	h.OnSeq(pingBox,
+		hosttest.Result{Out: "pong"},                // still up
+		hosttest.Result{Err: errors.New("timeout")}, // plug pulled
+		hosttest.Result{Err: errors.New("timeout")}, // booting
+		hosttest.Result{Out: "pong"})                // back
+	h.OnSeq(sshDoctor,
+		hosttest.Result{Out: boxHealthy},                                // healthy before the test
+		hosttest.Result{Out: boxSick, Err: errors.New("exit status 1")}, // RC still connecting
+		hosttest.Result{Out: boxHealthy})
+	h.On(sshPrefix+"$HOME/.local/bin/roost confirm bios", "", nil)
+	out, code := run(t, h, "\n", "test", "power-cut")
+	if code != 0 || !strings.Contains(out, "Passed: devbox recovers by itself.") {
+		t.Fatalf("code=%d out=\n%s", code, out)
+	}
+	if !strings.Contains(out, "BIOS power-on setting proven") || !h.Ran(sshPrefix+"$HOME/.local/bin/roost confirm bios") {
+		t.Errorf("BIOS not confirmed:\n%s", out)
+	}
+}
+
+func TestRebootTestBoxNeverReturns(t *testing.T) {
+	t.Parallel()
+	h := clientConfigured(t)
+	h.OnSeq(pingBox, hosttest.Result{Err: errors.New("timeout")})
+	h.On(sshPrefix+"/mnt/c/Windows/System32/shutdown.exe /r /t 5 /c roost-test", "", nil)
+	out, code := run(t, h, "y\n", "test", "reboot")
+	if code != 1 || !strings.Contains(out, "still offline after 15m0s") || !strings.Contains(out, "login screen") {
+		t.Errorf("code=%d out=\n%s", code, out)
+	}
+}
+
+func TestRecoveryTestRefusesUnhealthyBoxAndBoxRole(t *testing.T) {
+	t.Parallel()
+	h := clientConfigured(t)
+	h.On(sshDoctor, boxSick, errors.New("exit status 1"))
+	if out, code := run(t, h, "", "test", "reboot"); code != 1 || !strings.Contains(out, "isn't fully set up yet (remote-control-connected)") {
+		t.Errorf("unhealthy box: code=%d out=%s", code, out)
+	}
+	box := healthyClient()
+	if err := config.Save(box, config.Config{Role: config.RoleBox, Name: "devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(t, box, "", "test", "reboot"); code != 1 || !strings.Contains(out, "run this on your laptop") {
+		t.Errorf("box role: code=%d out=%s", code, out)
+	}
+}
+
+func TestRebootTestCancel(t *testing.T) {
+	t.Parallel()
+	h := clientConfigured(t)
+	if out, code := run(t, h, "n\n", "test", "reboot"); code != 0 || h.Ran(sshPrefix+"/mnt/c/Windows/System32/shutdown.exe /r /t 5 /c roost-test") {
+		t.Errorf("code=%d out=%s", code, out)
 	}
 }

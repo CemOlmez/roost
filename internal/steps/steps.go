@@ -43,11 +43,14 @@ func All() []step.Step {
 		ClaudeLoggedIn(),
 		Linger(),
 		RemoteControlService(),
+		RemoteControlConnected(),
 		WSLConfig(),
 		WindowsHost(),
 		WindowsAutologon(),
 		BIOS(),
 		Phone(),
+		BoxReachable(),
+		BoxHealthy(),
 	}
 }
 

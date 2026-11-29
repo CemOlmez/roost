@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/cemolmez/roost/internal/config"
 	"github.com/cemolmez/roost/internal/step"
@@ -220,6 +222,84 @@ func RemoteControlService() step.Step {
 				}
 			}
 			return nil
+		},
+	}
+}
+
+// rcConnectWait is how long the Remote Control fix waits for a connection.
+// Tests shorten it.
+var (
+	rcConnectWait = 45 * time.Second
+	rcPollEvery   = 2 * time.Second
+)
+
+// rcTrustRe matches Remote Control's first-run question for a folder,
+// "Trust /home/you? [y/N]".
+var rcTrustRe = regexp.MustCompile(`Trust (/\S*)\? \[y/N\]`)
+
+// rcScreen returns what the Remote Control tmux pane shows right now.
+func rcScreen(ctx context.Context, env *step.Env) (string, error) {
+	return env.Host.Run(ctx, "tmux", "-L", rcSocket, "capture-pane", "-p", "-t", "roost-rc")
+}
+
+// rcState reads the screen: connected once it shows the claude.ai link for
+// this environment; trustDir is set while it waits for the trust answer.
+func rcState(screen string) (connected bool, trustDir string) {
+	if m := rcTrustRe.FindStringSubmatch(screen); m != nil && !strings.Contains(screen, "Connected") {
+		return false, m[1]
+	}
+	return strings.Contains(screen, "claude.ai/code?environment="), ""
+}
+
+// RemoteControlConnected: Remote Control is not just running but connected
+// to your Claude account, so the box is listed in the Claude app.
+func RemoteControlConnected() step.Step {
+	return step.Step{
+		ID:    "remote-control-connected",
+		Title: title("Remote Control connected: this box is listed in your Claude app"),
+		Roles: boxOnly,
+		Check: func(ctx context.Context, env *step.Env) step.Result {
+			screen, err := rcScreen(ctx, env)
+			if err != nil {
+				return step.Failf("Remote Control isn't running")
+			}
+			connected, dir := rcState(screen)
+			switch {
+			case connected:
+				return step.Pass()
+			case dir != "":
+				return step.Failf("waiting for you to trust " + dir + " (its first-run question)")
+			}
+			return step.Failf("not connected yet; see what it says: roost rc attach")
+		},
+		Fix: func(ctx context.Context, env *step.Env) error {
+			deadline := time.Now().Add(rcConnectWait)
+			for time.Now().Before(deadline) {
+				screen, err := rcScreen(ctx, env)
+				if err != nil {
+					return errors.New("the Remote Control service isn't running; check: roost rc logs")
+				}
+				connected, dir := rcState(screen)
+				if connected {
+					return nil
+				}
+				if dir != "" {
+					env.UI.Hint("Remote Control asks once whether to trust " + dir + ".")
+					env.UI.Hint("Sessions you start from your phone run there and can read, edit and run files.")
+					if !env.UI.Confirm("Trust "+dir+"?", true) {
+						return errors.New("not trusted; Remote Control can't start sessions until you answer it (roost rc attach)")
+					}
+					if _, err := env.Host.Run(ctx, "tmux", "-L", rcSocket, "send-keys", "-t", "roost-rc", "y", "Enter"); err != nil {
+						return err
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(rcPollEvery):
+				}
+			}
+			return fmt.Errorf("not connected after %s; see what it says: roost rc attach", rcConnectWait)
 		},
 	}
 }

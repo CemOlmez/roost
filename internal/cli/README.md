@@ -7,6 +7,7 @@ See the inventory row in `internal/README.md` for the public API.
 - **`root.go`**: `App` (dependencies), `Execute` (exit codes), root command, helpers.
 - **`setup.go`**: `init`, `doctor`, `confirm` and the summary output.
 - **`ops.go`**: `status`, `attach`, `rc`, `version`.
+- **`test.go`**: `test reboot` / `test power-cut` (take the box down, watch it come back) and the `watcher` polling helper. `App.Now`/`App.Sleep` make it testable without waiting.
 - **`cli_test.go`**: end-to-end command tests against `hosttest.Fake`.
 
 ## Naming

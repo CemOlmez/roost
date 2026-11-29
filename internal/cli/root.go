@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -23,6 +24,9 @@ type App struct {
 	Err     io.Writer
 	Version string
 	Commit  string
+	// Now and Sleep replace real time in tests (nil = real clock).
+	Now   func() time.Time
+	Sleep func(context.Context, time.Duration) error
 }
 
 // Exit codes. Scripts (install.ps1) rely on these, so they are part of the
@@ -91,6 +95,7 @@ Roles:
 		newAttachCmd(app),
 		newRCCmd(app),
 		newConfirmCmd(app),
+		newTestCmd(app),
 		newVersionCmd(app),
 	)
 	return root

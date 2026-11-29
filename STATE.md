@@ -15,6 +15,7 @@ The journal is `NOTES.md`; git owns commit history.
 - `roost init` / `doctor` / `status` / `attach` / `rc` / `confirm` / `version`, plus shell completion
 - 13 setup steps (see `internal/steps/README.md`), every one unit-tested with `hosttest.Fake`; a `-tags live` test for the Windows bridge
 - `doctor` and `status` verified on the author's laptop (WSL, client role, and box role via temp config)
+- Live verification (unreleased on `main`): `remote-control-connected` (box; answers the first-run trust question with consent), `box-reachable` + `box-healthy` (client), `roost test reboot|power-cut`; unit-tested, client checks run live on the laptop
 - `roost init` waits at manual steps (links → Enter → re-check) and runs the Claude login itself (unreleased on `main`); unit-tested, Claude login check verified live
 - `install.ps1` (Windows starting point, unreleased on `main`): dry run verified on the author's laptop; quoting, `$HOME`, exit-code passthrough and a real `install.sh` download through `wsl.exe --exec` verified. Fresh WSL/Ubuntu install and the RunOnce resume not yet run on a real machine.
 - `install.sh` verified end-to-end against a local build (incl. checksum-tamper refusal) and against the real v0.1.0 release; provenance attestation confirmed

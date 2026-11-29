@@ -10,6 +10,10 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 - `roost init` no longer stops at steps only you can do. It shows direct links (app downloads, account sign-up), waits for you to press Enter, checks again and carries on. Type `s` to skip. For the BIOS step it asks "Done this already?".
 - The Claude login is now a step roost runs for you (`claude auth login`), and the check uses `claude auth status`, which also catches an API-key login. Remote Control needs a subscription.
 
+- Setup is now tested, not only configured: a new box step, `remote-control-connected`, checks that Remote Control is really connected. It also catches its first-run **"Trust this folder?"** question, which would otherwise leave the service waiting forever, and answers it once you agree. New laptop steps, `box-reachable` and `box-healthy`, ping the box, log in over SSH and run the box's own `doctor`.
+- `roost test reboot` and `roost test power-cut` (on the laptop): take the box down and watch it come back by itself, stage by stage, with timings and a likely cause when a stage fails. A passed power-cut test confirms the BIOS step.
+- Manual steps now also show why their check failed.
+
 ### Changed
 - `roost init` exits with code **3** when it stopped because WSL must be restarted (was 1), so scripts can restart and re-run it.
 

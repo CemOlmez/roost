@@ -26,6 +26,9 @@ type Fake struct {
 	Home     string
 	User     string
 	Commands map[string]Result
+	// Seqs are results returned in order for one command line; the last one
+	// repeats. They take precedence over Commands.
+	Seqs map[string][]Result
 	// Calls records every command line run, in order.
 	Calls []string
 }
@@ -49,12 +52,20 @@ func New() *Fake {
 		Home:     "/home/dev",
 		User:     "dev",
 		Commands: map[string]Result{},
+		Seqs:     map[string][]Result{},
 	}
 }
 
 // On scripts the result of a command line.
 func (f *Fake) On(cmdline, out string, err error) *Fake {
 	f.Commands[cmdline] = Result{Out: out, Err: err}
+	return f
+}
+
+// OnSeq scripts a command line whose result changes each time it runs
+// (offline, offline, online...). The last result repeats.
+func (f *Fake) OnSeq(cmdline string, results ...Result) *Fake {
+	f.Seqs[cmdline] = results
 	return f
 }
 
@@ -94,6 +105,14 @@ func (f *Fake) run(name string, args ...string) (string, error) {
 	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
 	f.mu.Lock()
 	f.Calls = append(f.Calls, line)
+	if seq := f.Seqs[line]; len(seq) > 0 {
+		r := seq[0]
+		if len(seq) > 1 {
+			f.Seqs[line] = seq[1:]
+		}
+		f.mu.Unlock()
+		return r.Out, r.Err
+	}
 	r, ok := f.Commands[line]
 	f.mu.Unlock()
 	if !ok {

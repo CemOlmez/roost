@@ -12,7 +12,7 @@ Each package has its own README.
 |---|---|---|---|
 | `cli` | cobra commands; turns flags/config into step runs and output | `App`, `Execute`, `NewRootCmd` | step, steps, config, host, tailscale, ui |
 | `step` | the engine: step type, run in check/fix mode, report | `Step`, `Env`, `Result`, `Pass`, `Failf`, `Run`, `Report`, `ErrRestartRequired` | config, host, ui |
-| `steps` | the setup checklist and its embedded assets | `All`, `ByID`, `Confirm`, `Asset`, one constructor per step | step, host, config, tailscale, ini |
+| `steps` | the setup checklist and its embedded assets | `All`, `ByID`, `Confirm`, `Asset`, `BoxName`, `PingBox`, `SSHBox`, `BoxDoctor`, one constructor per step | step, host, config, tailscale, ini |
 | `host` | the only OS access: commands, files, env; WSL/Windows helpers | `Host`, `Local`, `IsWSL`, `HasSystemd`, `PowerShell`, `WindowsEnvDir`, `WindowsPath`, `WSLToWindows`, `WSLDistro`, `IsLaptop`, `IsNotExist`; `Host` also has `CreateTemp`, `Remove` | — |
 | `host/hosttest` | in-memory scripted `Host` for tests | `New`, `Fake.On/File/Dir/Bin/Ran`, `Fake.Written` | host |
 | `config` | per-machine config file (role, name, box, rc_dir) | `Config`, `Role`, `Load` (validates), `Save`, `SafePath`, `Dir`, `Path`, `ErrNotFound` | host |

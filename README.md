@@ -124,10 +124,14 @@ roost attach      # your persistent terminal, on the box
 
 **3. On your phone:** open the Claude app → **Code**. `devbox` is listed: open it, then type or talk.
 
-**4. Prove it works:**
-- [ ] Start something in `roost attach`, close the laptop, and carry on from the phone.
-- [ ] Restart the box: Windows logs in, WSL starts, and `devbox` reappears in the Claude app on its own.
-- [ ] Pull the box's power cable and plug it back in: the PC starts by itself.
+**4. Prove it works.** `roost init` already finishes by testing things live: on the box, that Remote Control is actually connected; on the laptop, that the box answers over Tailscale, that SSH logs in, and that every check on the box passes. Then, from the laptop:
+
+```bash
+roost test reboot      # restarts the box and watches it come back by itself
+roost test power-cut   # you pull the plug; roost watches the PC power on and return
+```
+
+Each test waits for the box to go offline, come back on the network, log in to Windows, start WSL and reconnect Remote Control, and tells you how long it took. If a stage fails, it says which setting is the likely cause. Passing the power-cut test also marks the BIOS step as done. Finally: start something in `roost attach`, close the laptop, and carry on from the phone.
 
 ## Commands
 
@@ -139,7 +143,8 @@ roost attach      # your persistent terminal, on the box
 | `roost attach` | Your persistent terminal (tmux), over SSH when run on a client |
 | `roost rc attach` | See the Remote Control screen (QR code, sessions). Detach: `Ctrl-b d` |
 | `roost rc logs` / `start` / `stop` / `restart` | Manage the Remote Control service |
-| `roost confirm bios` | Mark the BIOS step done (Roost can't detect BIOS settings) |
+| `roost confirm bios` | Mark the BIOS step done (Roost can't detect BIOS settings; `roost test power-cut` does it for you) |
+| `roost test reboot` / `power-cut` | From the laptop: take the box down and prove it comes back by itself |
 
 ## Update and uninstall
 
@@ -167,6 +172,8 @@ Nothing is hidden, and every change can be undone.
 | Windows (box) | Ethernet adapter: wake on magic packet | Device Manager → adapter → Power Management |
 | Windows (`install.ps1`, only if missing) | installs WSL and Ubuntu; may set your default WSL distro (asks) | `wsl --unregister Ubuntu` removes Ubuntu **and everything in it**; WSL itself: Settings → Apps |
 | Windows (`install.ps1`, only while WSL installs) | a one-time `RunOnce` entry that reopens the installer after the restart; Windows deletes it when it runs | nothing to undo |
+| Ubuntu (box) | answers Remote Control's one-time "Trust <folder>?" question, if you say yes; Claude Code remembers it in `~/.claude.json` | remove the folder from `projects` in `~/.claude.json` |
+| Ubuntu (laptop) | the first SSH check adds the box's host key to `~/.ssh/known_hosts` | `ssh-keygen -R <box>` |
 | Roost | `~/.config/roost/` | delete it |
 
 ## Roadmap

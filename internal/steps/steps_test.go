@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cemolmez/roost/internal/config"
 	"github.com/cemolmez/roost/internal/host/hosttest"
@@ -442,5 +444,143 @@ func TestBIOSConfirm(t *testing.T) {
 	}
 	if r := BIOS().Check(ctx, e); !r.OK {
 		t.Errorf("confirmed BIOS failed: %+v", r)
+	}
+}
+
+func TestMain(m *testing.M) {
+	rcConnectWait, rcPollEvery = 200*time.Millisecond, time.Millisecond
+	os.Exit(m.Run())
+}
+
+const (
+	rcCapture   = "tmux -L roost-rc capture-pane -p -t roost-rc"
+	rcSendYes   = "tmux -L roost-rc send-keys -t roost-rc y Enter"
+	trustScreen = "Remote Control starts Claude Code sessions in this folder\nTrust /home/dev? [y/N]"
+	connScreen  = "Trust /home/dev? [y/N] y\n·✔︎· Connected · dev\nContinue coding in the Claude mobile app or https://claude.ai/code?environment=env_1"
+)
+
+func TestRCState(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		screen    string
+		connected bool
+		trust     string
+	}{
+		{trustScreen, false, "/home/dev"},
+		{connScreen, true, ""},
+		{"Connecting...", false, ""},
+	} {
+		c, d := rcState(tc.screen)
+		if c != tc.connected || d != tc.trust {
+			t.Errorf("rcState(%q) = %v, %q", tc.screen, c, d)
+		}
+	}
+}
+
+func TestRemoteControlConnectedCheck(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		out    string
+		err    error
+		ok     bool
+		detail string
+	}{
+		{connScreen, nil, true, ""},
+		{trustScreen, nil, false, "trust /home/dev"},
+		{"", errors.New("no server"), false, "isn't running"},
+	} {
+		h := hosttest.New().On(rcCapture, tc.out, tc.err)
+		r := RemoteControlConnected().Check(ctx, env(h, config.RoleBox))
+		if r.OK != tc.ok || !strings.Contains(r.Detail, tc.detail) {
+			t.Errorf("screen %q: %+v", tc.out, r)
+		}
+	}
+}
+
+func TestRemoteControlConnectedFixAnswersTrust(t *testing.T) {
+	t.Parallel()
+	h := hosttest.New().
+		OnSeq(rcCapture, hosttest.Result{Out: trustScreen}, hosttest.Result{Out: connScreen}).
+		On(rcSendYes, "", nil)
+	e := env(h, config.RoleBox)
+	e.UI = ui.New(&bytes.Buffer{}, strings.NewReader("y\n"))
+	if err := RemoteControlConnected().Fix(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Ran(rcSendYes) {
+		t.Error("trust question not answered")
+	}
+}
+
+func TestRemoteControlConnectedFixRespectsNo(t *testing.T) {
+	t.Parallel()
+	h := hosttest.New().On(rcCapture, trustScreen, nil)
+	e := env(h, config.RoleBox)
+	e.UI = ui.New(&bytes.Buffer{}, strings.NewReader("n\n"))
+	if err := RemoteControlConnected().Fix(ctx, e); err == nil || !strings.Contains(err.Error(), "not trusted") {
+		t.Errorf("err = %v", err)
+	}
+	if h.Ran(rcSendYes) {
+		t.Error("answered yes after the user said no")
+	}
+}
+
+func TestRemoteControlConnectedFixTimesOut(t *testing.T) {
+	t.Parallel()
+	h := hosttest.New().On(rcCapture, "Connecting...", nil)
+	if err := RemoteControlConnected().Fix(ctx, env(h, config.RoleBox)); err == nil || !strings.Contains(err.Error(), "not connected after") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+const (
+	pingDevbox = "tailscale ping --c 1 --timeout 3s devbox"
+	sshDoctor  = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@devbox $HOME/.local/bin/roost doctor --json"
+)
+
+func clientEnv(h *hosttest.Fake) *step.Env {
+	e := env(h, config.RoleClient)
+	e.Config.Name, e.Config.Box = "laptop", "devbox"
+	return e
+}
+
+func TestBoxReachable(t *testing.T) {
+	t.Parallel()
+	ok := hosttest.New().On(pingDevbox, "pong from devbox", nil)
+	if r := BoxReachable().Check(ctx, clientEnv(ok)); !r.OK {
+		t.Errorf("ping ok: %+v", r)
+	}
+	offline := hosttest.New().On(pingDevbox, "", errors.New("timeout")).
+		On("tailscale status --json", `{"BackendState":"Running","Peer":{"a":{"HostName":"devbox","DNSName":"devbox.tail.ts.net.","Online":false}}}`, nil)
+	if r := BoxReachable().Check(ctx, clientEnv(offline)); r.OK || !strings.Contains(r.Detail, "offline") {
+		t.Errorf("offline: %+v", r)
+	}
+	missing := hosttest.New().On(pingDevbox, "", errors.New("no such host")).
+		On("tailscale status --json", `{"BackendState":"Running","Peer":{}}`, nil)
+	if r := BoxReachable().Check(ctx, clientEnv(missing)); r.OK || !strings.Contains(r.Detail, "no device called devbox") {
+		t.Errorf("missing: %+v", r)
+	}
+}
+
+func TestBoxHealthy(t *testing.T) {
+	t.Parallel()
+	healthy := `{"steps":[{"id":"remote-control-connected","title":"x","status":"ok"}]}`
+	sick := `{"steps":[{"id":"remote-control-connected","title":"x","status":"broken"},{"id":"phone","title":"y","status":"ok"}]}`
+	for _, tc := range []struct {
+		out    string
+		err    error
+		ok     bool
+		detail string
+	}{
+		{healthy, nil, true, ""},
+		{sick, errors.New("exit status 1"), false, "needs attention: remote-control-connected"},
+		{"", errors.New("Permission denied (tailnet policy)"), false, "over SSH: Permission denied"},
+		{`{"steps":[]}`, nil, false, "isn't set up yet"},
+	} {
+		h := hosttest.New().On(sshDoctor, tc.out, tc.err)
+		r := BoxHealthy().Check(ctx, clientEnv(h))
+		if r.OK != tc.ok || !strings.Contains(r.Detail, tc.detail) {
+			t.Errorf("out %q: %+v", tc.out, r)
+		}
 	}
 }
