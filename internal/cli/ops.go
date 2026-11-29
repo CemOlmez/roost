@@ -10,6 +10,7 @@ import (
 
 	"github.com/cemolmez/roost/internal/config"
 	"github.com/cemolmez/roost/internal/host"
+	"github.com/cemolmez/roost/internal/steps"
 	"github.com/cemolmez/roost/internal/tailscale"
 	"github.com/cemolmez/roost/internal/ui"
 )
@@ -51,6 +52,9 @@ type statusView struct {
 	TmuxSessions  string           `json:"tmux_sessions"`
 	Tailnet       string           `json:"tailnet"`
 	Devices       []tailscale.Node `json:"devices"`
+	// WakeMAC is the box's wired network card, for a waker (box only).
+	WakeMAC   string `json:"wake_mac,omitempty"`
+	WakeError string `json:"wake_error,omitempty"`
 }
 
 func gatherStatus(ctx context.Context, app *App, cfg config.Config) statusView {
@@ -60,6 +64,11 @@ func gatherStatus(ctx context.Context, app *App, cfg config.Config) statusView {
 	}
 	if cfg.Role == config.RoleBox {
 		v.RemoteControl, _ = app.Host.Run(ctx, "systemctl", "--user", "is-active", "roost-rc")
+		if mac, err := steps.WakeMAC(ctx, app.Host); err != nil {
+			v.WakeError = err.Error()
+		} else {
+			v.WakeMAC = mac
+		}
 	}
 	v.TmuxSessions, _ = app.Host.Run(ctx, "tmux", "list-sessions", "-F", "#S")
 	st, err := tailscale.GetStatus(ctx, app.Host)

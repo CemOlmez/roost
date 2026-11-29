@@ -6,7 +6,7 @@ Everything `roost init` sets up and `roost doctor` checks. The engine that runs 
 
 - **`steps.go`**: `All()` (run order), `ByID`, `Confirm`, embedded `Asset`, shared helpers (`sudo`, `sudoWriteFile`, `shell`, `readText`).
 - **`encode_live_test.go`**: `-tags live` test against the real Windows host (read-only).
-- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`sync.go`**: Syncthing service, privacy, folder pairing (`Share`), sync health. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
+- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`sync.go`**: Syncthing service, privacy, folder pairing (`Share`), sync health. **`waker.go`**: the waker role (wakeonlan, box MAC) plus `WakeMAC`, `SendWake`, `SleepCommand`. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
 - **`assets/`**: embedded files. See `assets/README.md`.
 
 ## Inventory
@@ -17,8 +17,8 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 |---|---|---|---|---|---|
 | `wsl-systemd` | systemd is PID 1 in WSL | B C | ✓ | auto (sudo; needs `wsl --shutdown`) | `/proc/1/comm`, `/etc/wsl.conf` |
 | `packages` | tmux, git, curl, syncthing | B C | | auto (apt) | `LookPath` |
-| `tailscale-installed` | tailscale CLI | B C | | auto (official script) | `LookPath` |
-| `tailscale-connected` | connected, reachable as `name` (detects `name-1` duplicates), Tailscale SSH on | B C | | auto (`tailscale set`, then bare `up` if down) | `status --json` DNSName, `debug prefs` |
+| `tailscale-installed` | tailscale CLI | B C W | | auto (official script) | `LookPath` |
+| `tailscale-connected` | connected, reachable as `name` (detects `name-1` duplicates), Tailscale SSH on | B C W | | auto (`tailscale set`, then bare `up` if down) | `status --json` DNSName, `debug prefs` |
 | `claude-installed` | Claude Code CLI | B C | | auto (official script) | `LookPath`, `~/.local/bin/claude` |
 | `claude-login` | subscription login (not an API key) | B C | | auto (`claude auth login --claudeai`, prints the link + signup URL) | `claude auth status --json` (`loggedIn`, `authMethod == claude.ai`); falls back to `$CLAUDE_CONFIG_DIR/.credentials.json` on older Claude Code |
 | `linger` | user services run without a session | B | | auto (`loginctl`) | `loginctl show-user` |
@@ -31,9 +31,11 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | `windows-autologon` | Windows logs in by itself | B | ✓ | manual (Sysinternals Autologon); init waits and re-checks | Winlogon `AutoAdminLogon` |
 | `bios` | power on after AC loss, WoL | B | ✓ | manual, `MarkDone` (init asks "Done this already?", or later `roost confirm bios`) | marker file |
 | `phone` | a phone on the tailnet | B C | | manual (app download links); init waits and re-checks | tailnet peer OS android/iOS |
-| `box-reachable` | the box answers over Tailscale | C | | manual (set up / switch on the box); init waits | `tailscale ping --c 1 --timeout 3s <box>`; status says offline vs. unknown |
+| `box-reachable` | the box answers over Tailscale | C W | | manual (set up / switch on the box); init waits | `tailscale ping --c 1 --timeout 3s <box>`; status says offline vs. unknown |
 | `sync-folders` | chosen folders shared laptop ↔ box | C | | auto: asks which folders (+ Claude history), explains the merge with sizes on both sides, confirms; box side via SSH `roost sync join` (paused) → laptop `Share` (paused) → `sync resume` on both | local folders exist, unpaused, shared with the box |
 | `sync-healthy` | box connected, nothing waiting, no conflict copies | C | | manual (resolve conflicts; wake the box) | REST connections + completion + db/status; `find … *.sync-conflict-*` |
+| `wakeonlan-installed` | the `wakeonlan` tool | W | | auto (apt) | `LookPath` |
+| `box-mac-known` | the waker knows the box's wired MAC | W | | auto: SSH `roost status --json` on the box → `wake_mac`, saved as `box_mac` | config `box_mac` set |
 | `box-healthy` | SSH to the box works and its own doctor passes | C | | manual (approve SSH once / fix on the box); init waits | `ssh -o BatchMode=yes … <user>@<box> $HOME/.local/bin/roost doctor --json` |
 
 ## Naming

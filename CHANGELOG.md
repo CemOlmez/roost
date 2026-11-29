@@ -15,6 +15,8 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 - `roost test reboot` and `roost test power-cut` (on the laptop): take the box down and watch it come back by itself, stage by stage, with timings and a likely cause when a stage fails. A passed power-cut test confirms the BIOS step.
 - Manual steps now also show why their check failed.
 
+- **Waker role** for a Raspberry Pi (or any always-on Linux device) at home: `roost init` → waker installs `wakeonlan` and fetches the box's wired network card from the box. `roost wake` turns the box on (on the waker, or from the laptop through it; from the phone with Termius → `pi`). `roost sleep [--off]` puts it to sleep or shuts it down. `roost test wake` / `wake-from-off` prove it end to end. `roost status --json` on a box reports `wake_mac`.
+
 ### Changed
 - `roost init` exits with code **3** when it stopped because WSL must be restarted (was 1), so scripts can restart and re-run it.
 

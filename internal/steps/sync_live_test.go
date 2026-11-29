@@ -95,3 +95,12 @@ func TestLiveSyncMergeNeverLoses(t *testing.T) {
 		t.Errorf("an edit was lost: file=%q conflict=%q", a, c)
 	}
 }
+
+// TestLiveWakeMAC runs the real network-card lookup on this machine (read-only).
+func TestLiveWakeMAC(t *testing.T) {
+	mac, err := WakeMAC(context.Background(), host.Local{})
+	t.Logf("WakeMAC = %q, err = %v", mac, err)
+	if mac == "" && err == nil {
+		t.Error("neither a MAC nor an error")
+	}
+}

@@ -24,10 +24,10 @@ about what the product *is*, not about effort or urgency.
 
 - [ ] **[sync · 26-11-29] First real laptop ↔ PC sync.** 49 GB in `~/projects` plus the workspaces. Watch the merge prompt sizes (du time), first-sync duration (Syncthing hashes everything once), CPU on the laptop, conflicts, and how long `sync-healthy`'s conflict scan (`find`) takes on 49 GB. Then: work offline on the laptop, the PC comes on, it catches up. **Trigger:** box and laptop both on v0.2. **Pointer:** `internal/steps/sync.go` `startSync`. **Ripple:** maybe ignore defaults, maybe a progress view.
 
+- [ ] **[wake · 26-11-29] First real Pi wake.** Things to learn: does `roost sleep` work over SSH (WSL interop in a Tailscale SSH session; same question as `box-healthy`)? Does the PC use S3 sleep or Modern Standby (S0ix, where WoL is often unreliable)? Does wake from shutdown need ErP off? Pi and PC on the same LAN segment? **Trigger:** Pi set up. **Pointer:** `internal/steps/waker.go`, `internal/cli/power.go`. **Ripple:** maybe use powercfg to detect Modern Standby and warn.
+
 ## Core — the product's identity, not ship-blocking
 
-- [ ] **[wake · 26-11-29] `roost test wake` once a waker exists.** Same watcher as `roost test power-cut`: send the wake signal, watch the box come back. With a smart plug the power-cut test already covers it (plug off/on = power cut). **Trigger:** waker shipped. **Pointer:** `internal/cli/test.go`. **Ripple:** none.
-- [ ] **[wake · 26-11-13] `roost wake` / `roost sleep` + Pi waker role.** Turn the box on from the phone via wake-on-LAN through an always-on device. **Trigger:** v0.1 validated. **Pointer:** `docs/DESIGN.md` § Waker. **Ripple:** new role `waker`, MAC address in config (captured from `roost-windows.ps1` log), new steps, README roadmap.
 - [ ] **[vault · 26-11-13] Encrypted off-site vault (restic) + `roost restore` / `leave --wipe`.** Covers the "everything is down, friend's laptop" scenario. **Trigger:** sync shipped. **Pointer:** `docs/DESIGN.md` § Scenario 3. **Ripple:** secrets handling, bucket setup docs.
 
 ## Later — refinements, ideas, and things that are not problems yet
@@ -40,6 +40,7 @@ about what the product *is*, not about effort or urgency.
 - [ ] **[install · 26-11-29] Create a sudo user for root-default distros.** `install.ps1` stops with instructions when a distro logs in as root (e.g. an imported tarball). **Trigger:** a user report. **Pointer:** `install.ps1` § 3, the `$distro.Uid -eq 0` branch. **Ripple:** must leave the password prompt to `adduser` in the terminal.
 - [ ] **[sync · 26-11-29] Show sync in `roost status`** (one line: in sync / N waiting / conflicts). `roost sync status` has it now. **Trigger:** after the first real use. **Pointer:** `internal/cli/ops.go` `gatherStatus`. **Ripple:** status JSON gains `sync`.
 - [ ] **[sync · 26-11-29] Add or remove one synced folder later** (`roost sync add <folder>`). Today: edit `sync` in the config, then `roost init`. **Trigger:** user asks. **Pointer:** `internal/steps/sync.go`. **Ripple:** README.
+- [ ] **[wake · 26-11-29] Wake from the Claude app, not only Termius.** Option: run Remote Control on the waker too, so "wake devbox" works from the Claude app. **Trigger:** after the first real use. **Pointer:** `internal/steps/claude.go`. **Ripple:** waker needs Claude Code and a subscription login.
 - [ ] **[ux · 26-11-13] Undo command (`roost uninstall`).** README lists manual undo steps; automate them. **Trigger:** user request. **Pointer:** README § What Roost changes. **Ripple:** each step gains an optional Undo func.
 - [ ] **[ux · 26-11-13] macOS client.** Laptop role on a Mac (no WSL steps apply). **Trigger:** a Mac user asks. **Pointer:** `.goreleaser.yaml` goos, `install.sh` OS check. **Ripple:** darwin builds; tmux/tailscale install differs.
 - [ ] **[dash · 26-11-13] Web dashboard + browser terminal over the tailnet.** **Trigger:** v0.4. **Pointer:** `docs/DESIGN.md`. **Ripple:** new `roost serve`, auth model.

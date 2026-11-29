@@ -97,6 +97,8 @@ Roles:
 		newConfirmCmd(app),
 		newTestCmd(app),
 		newSyncCmd(app),
+		newWakeCmd(app),
+		newSleepCmd(app),
 		newVersionCmd(app),
 	)
 	return root

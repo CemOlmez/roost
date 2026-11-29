@@ -74,7 +74,7 @@ func BoxReachable() step.Step {
 		Title: func(env *step.Env) string {
 			return fmt.Sprintf("Your box %q answers over Tailscale", BoxName(env.Config))
 		},
-		Roles: clientOnly,
+		Roles: []config.Role{config.RoleClient, config.RoleWaker},
 		Check: func(ctx context.Context, env *step.Env) step.Result {
 			box := BoxName(env.Config)
 			if PingBox(ctx, env.Host, box) {

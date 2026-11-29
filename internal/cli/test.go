@@ -29,6 +29,8 @@ type recoveryTest struct {
 	use, short string
 	// down takes the box down (or tells the user how); false = cancelled.
 	down func(ctx context.Context, app *App, u *ui.UI, box string) bool
+	// revive brings it back once it's offline (nil = it comes back by itself).
+	revive func(ctx context.Context, app *App, u *ui.UI, cfg config.Config) error
 	// neverBack explains a box that went down and didn't return.
 	neverBack string
 	// passed runs on the box after a successful test.
@@ -44,9 +46,11 @@ logged in, WSL running, Remote Control connected. Run it from a client.
 
   roost test reboot      restarts the box remotely, then watches
   roost test power-cut   you pull the plug, roost watches the PC power on by
-                         itself; a pass also confirms the BIOS step`,
+                         itself; a pass also confirms the BIOS step
+  roost test wake        puts the box to sleep, wakes it through your waker
+  roost test wake-from-off  shuts it down, wakes it through your waker`,
 	}
-	for _, t := range []recoveryTest{rebootTest(), powerCutTest()} {
+	for _, t := range []recoveryTest{rebootTest(), powerCutTest(), wakeTest(false), wakeTest(true)} {
 		cmd.AddCommand(t.command(app))
 	}
 	return cmd
@@ -68,6 +72,36 @@ func rebootTest() recoveryTest {
 			return true
 		},
 		neverBack: "It didn't come back. Usually Windows is waiting at the login screen (check: windows-autologon), or an update is still installing.",
+	}
+}
+
+func wakeTest(off bool) recoveryTest {
+	use, how, never := "wake", "sleep", "It didn't wake from sleep. In the BIOS enable Wake on LAN / Power On by PCI-E; in Windows the network card's \"Wake on Magic Packet\" (roost sets it); the box must be on Ethernet."
+	if off {
+		use, how, never = "wake-from-off", "shut down", "It didn't wake from a full shutdown. In the BIOS enable Wake on LAN and turn off ErP/EuP (it cuts network power when off). Sleep (roost test wake) may still work."
+	}
+	return recoveryTest{
+		use:   use,
+		short: "Make the box " + how + ", wake it through your waker, and watch it come back",
+		down: func(ctx context.Context, app *App, u *ui.UI, box string) bool {
+			cfg, _, _ := loadConfig(app)
+			u.Println("  This makes " + box + " " + how + " now, then wakes it through " + wakerName(cfg) + ".")
+			if !u.Confirm("Go ahead?", false) {
+				return false
+			}
+			if err := sleepBox(ctx, app, cfg, off); err != nil {
+				u.Warn("couldn't do it remotely (" + err.Error() + "); do it yourself now. roost keeps watching.")
+			}
+			return true
+		},
+		revive: func(ctx context.Context, app *App, u *ui.UI, cfg config.Config) error {
+			if err := wakeBox(ctx, app, cfg); err != nil {
+				return err
+			}
+			u.OK("wake signal sent through " + wakerName(cfg))
+			return nil
+		},
+		neverBack: never,
 	}
 }
 
@@ -127,6 +161,12 @@ func (t recoveryTest) command(app *App) *cobra.Command {
 				return errUnhealthy
 			}
 			u.OK("offline")
+			if t.revive != nil {
+				if err := t.revive(ctx, app, u, cfg); err != nil {
+					u.Fail(err.Error())
+					return errUnhealthy
+				}
+			}
 
 			if ok := w.until(ctx, testComeUp, func() bool { return steps.PingBox(ctx, app.Host, box) }); !ok {
 				u.Fail(fmt.Sprintf("%s is still offline after %s.", box, testComeUp))

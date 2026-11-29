@@ -46,7 +46,8 @@ Your work lives on **one machine, the box**. Your laptop and phone are windows i
 | Role | What it is | What `roost init` sets up |
 |---|---|---|
 | **box** | The machine that runs your work 24/7 | Tailscale + SSH, Claude Code, Remote Control as a background service, and on Windows: WSL starts at logon, no sleep, Fast Startup off, wake-on-LAN |
-| **client** | A laptop you connect from | Tailscale + SSH, Claude Code, `roost attach` to jump into the box's terminal |
+| **client** | A laptop you connect from | Tailscale + SSH, Claude Code, `roost attach` to jump into the box's terminal, two-way folder sync with the box |
+| **waker** | A small always-on device at home, e.g. a Raspberry Pi (optional) | Tailscale + SSH, the Wake-on-LAN tool, the box's network card address, so `roost wake` can turn the box on from anywhere |
 
 ## Before you start
 
@@ -124,6 +125,13 @@ roost attach      # your persistent terminal, on the box
 
 **3. On your phone:** open the Claude app → **Code**. `devbox` is listed: open it, then type or talk.
 
+**Optional: a Raspberry Pi to turn the box on and off from anywhere.** The PC can then sleep when you're not using it. Wake-on-LAN only works inside your home network, so a small device there sends it for you.
+1. Write **Raspberry Pi OS Lite (64-bit)** to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Ubuntu Server works too. In its settings, set hostname `pi`, **the same username as your other machines**, and turn SSH on.
+2. Plug the Pi into **the same router as the PC, by cable**, and power it on. The PC must be on Ethernet too.
+3. SSH in once from your laptop (`ssh <you>@pi.local`), run the `curl … | sh` install command, and choose **waker**, name `pi`, box `devbox`. With the PC on, Roost fetches its network card address by itself.
+4. From the laptop: `roost test wake` puts the PC to sleep and wakes it through the Pi. `roost test wake-from-off` does the same from a full shutdown.
+5. **From your phone:** open Termius, connect to `pi`, and run `roost wake`. To put the PC to sleep: connect to `devbox` and run `roost sleep`.
+
 **4. Prove it works.** `roost init` already finishes by testing things live: on the box, that Remote Control is actually connected; on the laptop, that the box answers over Tailscale, that SSH logs in, and that every check on the box passes. Then, from the laptop:
 
 ```bash
@@ -160,6 +168,9 @@ Work on either machine. On the laptop, `roost init` asks which home folders to k
 | `roost rc logs` / `start` / `stop` / `restart` | Manage the Remote Control service |
 | `roost confirm bios` | Mark the BIOS step done (Roost can't detect BIOS settings; `roost test power-cut` does it for you) |
 | `roost test reboot` / `power-cut` | From the laptop: take the box down and prove it comes back by itself |
+| `roost wake` | Turn the box on, through your waker (on the waker, or from the laptop; from the phone: Termius → `pi` → `roost wake`) |
+| `roost sleep` / `roost sleep --off` | Put the box to sleep (programs stay open) or shut it down |
+| `roost test wake` / `wake-from-off` | From the laptop: sleep or shut down the box, wake it through the waker, watch it come back |
 | `roost sync status` / `pause` / `resume` / `off` | Laptop ↔ box sync: what's waiting, conflicts; `off` stops syncing and keeps every file |
 | `roost init --sync projects,documents` | Choose the synced folders without the question (`--sync none` for none) |
 
@@ -193,6 +204,7 @@ Nothing is hidden, and every change can be undone.
 | Ubuntu (laptop) | the first SSH check adds the box's host key to `~/.ssh/known_hosts` | `ssh-keygen -R <box>` |
 | Ubuntu (both) | installs Syncthing (apt); runs it as your user service, listening only on your Tailscale IP, with relays, discovery and usage reports off | `roost sync off`, `systemctl --user disable --now syncthing`, `sudo apt remove syncthing` |
 | Synced folders | `.stignore` (only if the folder had none), `.stfolder/` marker, `.stversions/` (30-day copies of replaced or deleted files) | delete them after `roost sync off` |
+| Pi (waker) | installs `wakeonlan` (apt); stores the box's network card address in `~/.config/roost/config.toml` | `sudo apt remove wakeonlan` |
 | Roost | `~/.config/roost/` | delete it |
 
 ## Roadmap
@@ -200,7 +212,7 @@ Nothing is hidden, and every change can be undone.
 | Version | Adds |
 |---|---|
 | **0.1** | Box + client setup, `doctor`, always-on Remote Control, Windows always-on |
-| 0.2 | Windows installer (`install.ps1`), guided sign-ins, live checks and `roost test`, **two-way laptop ↔ box sync**, and `roost wake` / `roost sleep` through a Raspberry Pi at home (in progress) |
+| 0.2 | Windows installer (`install.ps1`), guided sign-ins, live checks and `roost test`, **two-way laptop ↔ box sync**, and `roost wake` / `roost sleep` / `roost test wake` through a Raspberry Pi at home |
 | 0.4 | Encrypted off-site vault (restic): `roost restore` your whole workspace on any computer |
 | 0.5 | Web dashboard + one-click Windows installer |
 

@@ -9,7 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Framings that must not be gotten wrong:
 - **Roost is local software, not a SaaS.** There is no Roost server, account or telemetry. Anything that adds one is a design change, not a feature.
 - **Roost glues proven tools together; it doesn't replace them.** It uses Tailscale, tmux, systemd, Claude Code and (later) Syncthing and restic. Don't reimplement networking, sync or backup.
-- **Two roles only: `box` (runs the work 24/7) and `client` (a laptop that connects).** "Primary/replica" in DESIGN.md is the *future* sync model (v0.3), not current code.
+- **Three roles: `box` (runs the work 24/7), `client` (a laptop that connects and syncs folders two-way with the box) and `waker` (an optional always-on Pi that wakes the box).** The "primary/replica" lease in DESIGN.md is superseded by lossless two-way sync (`docs/decisions/26-11-29_two-way-sync-never-lose.md`).
+- **Sync must never lose a file.** Folders start paused with versioning on, every conflict copy is kept, and `off` never touches files. Weakening any of these needs a new decision record.
 - **Roost never handles the user's passwords or secrets.** sudo prompts go to the terminal; Windows auto-login is a manual step.
 - **The box runs Linux.** On Windows, roost runs *inside* WSL and reaches Windows through `powershell.exe`. There is no native Windows build.
 
@@ -38,7 +39,9 @@ Framings that must not be gotten wrong:
 | Windows-side behaviour | `internal/steps/README.md`, `internal/steps/windows.go`, `internal/steps/assets/roost-windows.ps1` | `internal/host/platform.go` | `internal/tailscale/`, `internal/ini/` internals |
 | Fix a bug from a real setup | `NOTES.md` (matching test log), `internal/steps/README.md` | the step's test in `steps_test.go` | `docs/DESIGN.md` |
 | Installer / release | `install.sh`, `install.ps1`, `.goreleaser.yaml`, `.github/README.md` | `docs/ARCHITECTURE.md` § Releases | `internal/` |
-| Plan a roadmap feature (wake, sync, vault) | `docs/DESIGN.md`, `tasks/backlog.md` | `docs/decisions/` | `internal/cli/`, assets |
+| Sync (Syncthing) | `docs/decisions/26-11-29_two-way-sync-never-lose.md`, `internal/syncthing/README.md` | `internal/steps/sync.go`, `sync_test.go` | `internal/steps/assets/` |
+| Wake / sleep / waker | `internal/steps/waker.go`, `internal/cli/power.go` | `internal/cli/test.go` | `internal/syncthing/` |
+| Plan a roadmap feature (vault, dashboard) | `docs/DESIGN.md`, `tasks/backlog.md` | `docs/decisions/` | `internal/cli/`, assets |
 | User-facing docs | `README.md` | `docs/ARCHITECTURE.md` | `internal/`, `.claude/` |
 
 ## File Naming Conventions

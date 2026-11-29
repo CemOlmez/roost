@@ -46,6 +46,9 @@ func newInitCmd(app *App) *cobra.Command {
 			if flags.Box != "" {
 				cfg.Box = flags.Box
 			}
+			if flags.Waker != "" {
+				cfg.Waker = flags.Waker
+			}
 			if flags.RCDir != "" {
 				cfg.RCDir = flags.RCDir
 			}
@@ -58,16 +61,20 @@ func newInitCmd(app *App) *cobra.Command {
 				u.Println("  What is this machine?")
 				u.Printf("    %s     runs your work 24/7 (home PC, VPS, Pi) — your phone connects to it\n", u.Bold("box"))
 				u.Printf("    %s  a laptop you connect from\n", u.Bold("client"))
+				u.Printf("    %s   a small always-on device at home (Raspberry Pi) that turns the box on\n", u.Bold("waker"))
 				cfg.Role = config.Role(strings.ToLower(u.Ask("Role (box/client)?", string(guessRole(ctx, app)))))
 			}
 			if cfg.Name == "" {
 				def := config.DefaultBoxName
-				if cfg.Role == config.RoleClient {
+				switch cfg.Role {
+				case config.RoleClient:
 					def = "laptop"
+				case config.RoleWaker:
+					def = config.DefaultWakerName
 				}
 				cfg.Name = strings.ToLower(u.Ask("Name for this machine on your private network?", def))
 			}
-			if cfg.Role == config.RoleClient && cfg.Box == "" {
+			if (cfg.Role == config.RoleClient || cfg.Role == config.RoleWaker) && cfg.Box == "" {
 				cfg.Box = strings.ToLower(u.Ask("Name of your box?", config.DefaultBoxName))
 			}
 			if err := config.Save(app.Host, cfg); err != nil {
@@ -88,7 +95,8 @@ func newInitCmd(app *App) *cobra.Command {
 			return errUnhealthy
 		},
 	}
-	cmd.Flags().StringVar(&role, "role", "", "box or client")
+	cmd.Flags().StringVar(&role, "role", "", "box, client or waker")
+	cmd.Flags().StringVar(&flags.Waker, "waker", "", "client: the name of your waker (default: pi)")
 	cmd.Flags().StringVar(&flags.Name, "name", "", "this machine's name on the tailnet")
 	cmd.Flags().StringVar(&flags.Box, "box", "", "client: the name of the box to connect to")
 	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: home)")
@@ -200,6 +208,8 @@ func nextSteps(u *ui.UI, cfg config.Config) {
 		u.Println("      To see the Remote Control screen (QR code, sessions): roost rc attach")
 	case config.RoleClient:
 		u.Println("Next: roost attach   — opens your persistent terminal on " + cfg.Box)
+	case config.RoleWaker:
+		u.Println("Next: from your laptop, or your phone (Termius → " + cfg.Name + "): roost wake")
 	}
 }
 

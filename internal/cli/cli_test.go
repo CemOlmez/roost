@@ -289,3 +289,74 @@ func TestSyncStatusOnBox(t *testing.T) {
 		t.Errorf("code=%d out=%s", code, out)
 	}
 }
+
+func waker(t *testing.T) *hosttest.Fake {
+	t.Helper()
+	h := hosttest.New()
+	if err := config.Save(h, config.Config{Role: config.RoleWaker, Name: "pi", Box: "devbox", BoxMAC: "ec:8e:77:41:5e:24"}); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestWakeOnWaker(t *testing.T) {
+	t.Parallel()
+	h := waker(t).On("wakeonlan ec:8e:77:41:5e:24", "ok", nil)
+	h.OnSeq(pingBox, hosttest.Result{Err: errors.New("timeout")}, hosttest.Result{Out: "pong"})
+	out, code := run(t, h, "", "wake")
+	if code != 0 || !strings.Contains(out, "devbox is online after 5s") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+	never := waker(t).On("wakeonlan ec:8e:77:41:5e:24", "ok", nil).On(pingBox, "", errors.New("timeout"))
+	if out, code := run(t, never, "", "wake"); code != 1 || !strings.Contains(out, "ErP") {
+		t.Errorf("never woke: code=%d out=%s", code, out)
+	}
+}
+
+func TestWakeFromLaptopAsksTheWaker(t *testing.T) {
+	t.Parallel()
+	const viaPi = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@pi $HOME/.local/bin/roost wake --no-wait"
+	h := clientConfigured(t).On(viaPi, "sent", nil)
+	if out, code := run(t, h, "", "wake", "--no-wait"); code != 0 || !h.Ran(viaPi) {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestSleepFromLaptop(t *testing.T) {
+	t.Parallel()
+	sleepCmd := sshPrefix + "nohup sh -c 'sleep 3; /mnt/c/Windows/System32/rundll32.exe powrprof.dll,SetSuspendState 0,1,0' >/dev/null 2>&1 &"
+	h := clientConfigured(t).On(sleepCmd, "", nil)
+	if _, code := run(t, h, "n\n", "sleep"); code != 0 || h.Ran(sleepCmd) {
+		t.Error("slept after answering no")
+	}
+	if out, code := run(t, h, "y\n", "sleep"); code != 0 || !h.Ran(sleepCmd) {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestWakeTestFullCycle(t *testing.T) {
+	t.Parallel()
+	const viaPi = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@pi $HOME/.local/bin/roost wake --no-wait"
+	h := clientConfigured(t).
+		On(sshPrefix+"/mnt/c/Windows/System32/shutdown.exe /s /t 5 /c roost", "", nil).
+		On(viaPi, "sent", nil)
+	h.OnSeq(pingBox, hosttest.Result{Err: errors.New("timeout")}, hosttest.Result{Err: errors.New("timeout")}, hosttest.Result{Out: "pong"})
+	out, code := run(t, h, "y\n", "test", "wake-from-off")
+	if code != 0 || !strings.Contains(out, "wake signal sent through pi") || !strings.Contains(out, "Passed") {
+		t.Errorf("code=%d out=\n%s", code, out)
+	}
+}
+
+func TestStatusReportsWakeMAC(t *testing.T) {
+	t.Parallel()
+	h := healthyClient().
+		On("systemctl --user is-active roost-rc", "active", nil).
+		On("tmux list-sessions -F #S", "", nil).
+		On("ip -j link show", `[{"ifname":"eth0","link_type":"ether","address":"d8:bb:c1:00:11:22"}]`, nil)
+	if err := config.Save(h, config.Config{Role: config.RoleBox, Name: "devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(t, h, "", "status", "--json"); code != 0 || !strings.Contains(out, `"wake_mac": "d8:bb:c1:00:11:22"`) {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}

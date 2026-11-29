@@ -14,7 +14,7 @@ func TailscaleInstalled() step.Step {
 	return step.Step{
 		ID:    "tailscale-installed",
 		Title: title("Tailscale installed (private network between your devices)"),
-		Roles: both,
+		Roles: everyone,
 		Check: func(_ context.Context, env *step.Env) step.Result {
 			if env.Host.LookPath("tailscale") != "" {
 				return step.Pass()
@@ -34,7 +34,7 @@ func TailscaleConnected() step.Step {
 		Title: func(env *step.Env) string {
 			return fmt.Sprintf("Tailscale connected as %q with Tailscale SSH on", env.Config.Name)
 		},
-		Roles: both,
+		Roles: everyone,
 		Check: func(ctx context.Context, env *step.Env) step.Result {
 			st, err := tailscale.GetStatus(ctx, env.Host)
 			if err != nil {

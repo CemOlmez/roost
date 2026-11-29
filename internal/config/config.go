@@ -23,10 +23,13 @@ const (
 	RoleBox Role = "box"
 	// RoleClient is a laptop you connect from.
 	RoleClient Role = "client"
+	// RoleWaker is a small always-on device at home (a Raspberry Pi) that
+	// wakes the box with Wake-on-LAN.
+	RoleWaker Role = "waker"
 )
 
 // Valid reports whether r is a known role.
-func (r Role) Valid() bool { return r == RoleBox || r == RoleClient }
+func (r Role) Valid() bool { return r == RoleBox || r == RoleClient || r == RoleWaker }
 
 // Config is the per-machine configuration.
 type Config struct {
@@ -34,8 +37,12 @@ type Config struct {
 	Role Role `toml:"role"`
 	// Name of this machine on the tailnet (e.g. "devbox").
 	Name string `toml:"name"`
-	// Box is the tailnet name of the box a client connects to.
+	// Box is the tailnet name of the box a client connects to (or a waker wakes).
 	Box string `toml:"box,omitempty"`
+	// Waker is the tailnet name of the device that wakes the box (client).
+	Waker string `toml:"waker,omitempty"`
+	// BoxMAC is the box's wired network card address, for Wake-on-LAN (waker).
+	BoxMAC string `toml:"box_mac,omitempty"`
 	// RCDir is where Claude Remote Control starts new sessions (box only).
 	RCDir string `toml:"rc_dir,omitempty"`
 	// Sync lists folders, relative to home, a client keeps in sync with its
@@ -49,19 +56,41 @@ const DefaultBoxName = "devbox"
 
 var nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// macRe is a MAC address in lowercase colon form.
+var macRe = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
+
+// NormalizeMAC turns "EC-8E-77-41-5E-24" into "ec:8e:77:41:5e:24". It
+// returns "" if s isn't a MAC address.
+func NormalizeMAC(s string) string {
+	m := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), "-", ":"))
+	if !macRe.MatchString(m) {
+		return ""
+	}
+	return m
+}
+
+// DefaultWakerName is the suggested tailnet name for a waker.
+const DefaultWakerName = "pi"
+
 // syncNameRe keeps sync folder names safe to pass in a command line.
 var syncNameRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
 // Validate checks the config for a complete, usable setup.
 func (c Config) Validate() error {
 	if !c.Role.Valid() {
-		return fmt.Errorf("role must be %q or %q, got %q", RoleBox, RoleClient, c.Role)
+		return fmt.Errorf("role must be %q, %q or %q, got %q", RoleBox, RoleClient, RoleWaker, c.Role)
 	}
 	if !nameRe.MatchString(c.Name) {
 		return fmt.Errorf("name %q must be lowercase letters, digits and dashes (a valid hostname)", c.Name)
 	}
-	if c.Role == RoleClient && c.Box != "" && !nameRe.MatchString(c.Box) {
+	if c.Box != "" && !nameRe.MatchString(c.Box) {
 		return fmt.Errorf("box %q must be a valid hostname", c.Box)
+	}
+	if c.Waker != "" && !nameRe.MatchString(c.Waker) {
+		return fmt.Errorf("waker %q must be a valid hostname", c.Waker)
+	}
+	if c.BoxMAC != "" && !macRe.MatchString(c.BoxMAC) {
+		return fmt.Errorf("box_mac %q must look like aa:bb:cc:dd:ee:ff", c.BoxMAC)
 	}
 	if c.RCDir != "" {
 		if err := SafePath(c.RCDir); err != nil {

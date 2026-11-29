@@ -6,6 +6,24 @@ true; this says how it got that way.
 
 ---
 
+## 2026-11-29 — Waker role (Raspberry Pi) + wake/sleep
+
+**Why:** the author is setting up a Pi to turn the PC on and off from the phone.
+
+**Shipped:**
+- Role `waker` (config `box` + `box_mac`). Steps: Tailscale (now `everyone`), `wakeonlan-installed`, `box-reachable`, `box-mac-known` (SSH → box `roost status --json` → `wake_mac`).
+- Box: `WakeMAC` reads the **Windows** Ethernet adapter via PowerShell (`NdisPhysicalMedium` 14; WSL's eth0 mirrors Wi-Fi in mirrored mode), or `ip -j link` on plain Linux.
+- `roost wake` (waker: `wakeonlan <mac>`; client: SSH to the waker with `--no-wait`, then the client watches the box come online itself), `roost sleep [--off]` (rundll32 SetSuspendState, detached so SSH returns; `shutdown.exe /s`), `roost test wake | wake-from-off` (the recovery-test watcher gains `revive`).
+
+**Decisions:**
+- **The waker runs roost too**, rather than a hand-written script. Same install, same doctor, and the laptop/phone only need SSH to it.
+- **Phone path = Termius → `pi` → `roost wake`.** Remote Control on the waker is a backlog idea.
+- **MAC is fetched, never typed.** Validated with a strict regex, and passed to `wakeonlan` as an argument.
+
+**Verified:** unit tests (wake on waker, through waker, timeout hint, sleep confirm, full `test wake-from-off` cycle, status JSON). Live `WakeMAC` on the laptop correctly reports "no wired card" (Wi-Fi only).
+
+---
+
 ## 2026-11-29 — Two-way sync, laptop ↔ box
 
 **Why:** the author works on the laptop on the go (box possibly off), and on the box from the phone. He wants both to match whenever both are up, and **nothing ever lost**. Decision record: `docs/decisions/26-11-29_two-way-sync-never-lose.md`. It supersedes the "one primary" lease; `roost here` is dropped.

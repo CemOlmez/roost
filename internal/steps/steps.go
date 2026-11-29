@@ -30,6 +30,8 @@ func Asset(name string) []byte {
 var (
 	both    = []config.Role{config.RoleBox, config.RoleClient}
 	boxOnly = []config.Role{config.RoleBox}
+	// everyone includes the waker (it only needs Tailscale and wakeonlan).
+	everyone = []config.Role{config.RoleBox, config.RoleClient, config.RoleWaker}
 )
 
 // All returns the checklist in run order.
@@ -51,7 +53,9 @@ func All() []step.Step {
 		WindowsAutologon(),
 		BIOS(),
 		Phone(),
+		WakeOnLANInstalled(),
 		BoxReachable(),
+		BoxMACKnown(),
 		BoxHealthy(),
 		SyncFolders(),
 		SyncHealthy(),
