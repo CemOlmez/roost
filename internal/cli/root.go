@@ -96,6 +96,7 @@ Roles:
 		newRCCmd(app),
 		newConfirmCmd(app),
 		newTestCmd(app),
+		newSyncCmd(app),
 		newVersionCmd(app),
 	)
 	return root

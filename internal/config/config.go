@@ -38,12 +38,19 @@ type Config struct {
 	Box string `toml:"box,omitempty"`
 	// RCDir is where Claude Remote Control starts new sessions (box only).
 	RCDir string `toml:"rc_dir,omitempty"`
+	// Sync lists folders, relative to home, a client keeps in sync with its
+	// box ("projects", ".claude/projects"). nil = not chosen yet; empty =
+	// chose none.
+	Sync []string `toml:"sync"`
 }
 
 // DefaultBoxName is the suggested tailnet name for a box.
 const DefaultBoxName = "devbox"
 
 var nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// syncNameRe keeps sync folder names safe to pass in a command line.
+var syncNameRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
 // Validate checks the config for a complete, usable setup.
 func (c Config) Validate() error {
@@ -60,6 +67,34 @@ func (c Config) Validate() error {
 		if err := SafePath(c.RCDir); err != nil {
 			return fmt.Errorf("rc_dir: %w", err)
 		}
+	}
+	for _, s := range c.Sync {
+		if err := SyncPath(s); err != nil {
+			return fmt.Errorf("sync: %w", err)
+		}
+	}
+	return nil
+}
+
+// ClaudeHistory is the folder holding Claude Code's chat history. It is the
+// one hidden folder roost syncs; its parent holds login credentials.
+const ClaudeHistory = ".claude/projects"
+
+// SyncPath checks a folder to sync: a clean path inside home, not home
+// itself, and not a hidden folder (those hold keys, logins and app state),
+// except Claude's chat history.
+func SyncPath(rel string) error {
+	if rel == ClaudeHistory {
+		return nil
+	}
+	clean := filepath.Clean(rel)
+	switch {
+	case rel == "" || clean != rel || clean == "." || filepath.IsAbs(rel) || clean == ".." || strings.HasPrefix(clean, "../"):
+		return fmt.Errorf("%q must be a folder inside your home, like projects", rel)
+	case strings.HasPrefix(clean, "."):
+		return fmt.Errorf("%q is a hidden folder; roost doesn't sync those (keys, logins and app settings live there)", rel)
+	case !syncNameRe.MatchString(rel):
+		return fmt.Errorf("%q has spaces or special characters; roost syncs folders named with letters, digits, . _ - and /", rel)
 	}
 	return nil
 }

@@ -133,6 +133,21 @@ roost test power-cut   # you pull the plug; roost watches the PC power on and re
 
 Each test waits for the box to go offline, come back on the network, log in to Windows, start WSL and reconnect Remote Control, and tells you how long it took. If a stage fails, it says which setting is the likely cause. Passing the power-cut test also marks the BIOS step as done. Finally: start something in `roost attach`, close the laptop, and carry on from the phone.
 
+## Keep your laptop and box in sync
+
+Work on either machine. On the laptop, `roost init` asks which home folders to keep the same on both (for example `projects`) and whether to include your Claude chat history, so `claude --resume` works anywhere. [Syncthing](https://syncthing.net) then keeps them in sync directly over your private network. When one machine is off, its changes wait and sync as soon as it's back.
+
+**Nothing is lost:**
+- **The first sync is a merge.** A file on only one side is copied to the other. A file that differs keeps both versions: the newer edit, plus the other as `name.sync-conflict-<date>.ext`. You see the sizes on both machines and confirm before it starts.
+- **From then on**, anything sync replaces or deletes stays in that folder's `.stversions/` for 30 days.
+- **Never synced:** rebuildable folders (`node_modules`, `.next`, `.venv`, `__pycache__` and similar; edit `.stignore` in the folder to change that) and hidden folders such as `~/.ssh`.
+
+**Good to know:**
+- If you edit the *same file* on both machines while they can't see each other, you get a conflict copy. `roost doctor` lists them until you've picked a version and deleted the copy.
+- Don't run git commands in the *same repo on both machines at the same moment*. One after the other is fine.
+- The laptop syncs while Ubuntu is open on it.
+- `roost sync status` shows what's waiting. `roost sync pause` / `resume` / `off` (`off` never deletes files).
+
 ## Commands
 
 | Command | Does |
@@ -145,6 +160,8 @@ Each test waits for the box to go offline, come back on the network, log in to W
 | `roost rc logs` / `start` / `stop` / `restart` | Manage the Remote Control service |
 | `roost confirm bios` | Mark the BIOS step done (Roost can't detect BIOS settings; `roost test power-cut` does it for you) |
 | `roost test reboot` / `power-cut` | From the laptop: take the box down and prove it comes back by itself |
+| `roost sync status` / `pause` / `resume` / `off` | Laptop ↔ box sync: what's waiting, conflicts; `off` stops syncing and keeps every file |
+| `roost init --sync projects,documents` | Choose the synced folders without the question (`--sync none` for none) |
 
 ## Update and uninstall
 
@@ -174,6 +191,8 @@ Nothing is hidden, and every change can be undone.
 | Windows (`install.ps1`, only while WSL installs) | a one-time `RunOnce` entry that reopens the installer after the restart; Windows deletes it when it runs | nothing to undo |
 | Ubuntu (box) | answers Remote Control's one-time "Trust <folder>?" question, if you say yes; Claude Code remembers it in `~/.claude.json` | remove the folder from `projects` in `~/.claude.json` |
 | Ubuntu (laptop) | the first SSH check adds the box's host key to `~/.ssh/known_hosts` | `ssh-keygen -R <box>` |
+| Ubuntu (both) | installs Syncthing (apt); runs it as your user service, listening only on your Tailscale IP, with relays, discovery and usage reports off | `roost sync off`, `systemctl --user disable --now syncthing`, `sudo apt remove syncthing` |
+| Synced folders | `.stignore` (only if the folder had none), `.stfolder/` marker, `.stversions/` (30-day copies of replaced or deleted files) | delete them after `roost sync off` |
 | Roost | `~/.config/roost/` | delete it |
 
 ## Roadmap
@@ -181,8 +200,7 @@ Nothing is hidden, and every change can be undone.
 | Version | Adds |
 |---|---|
 | **0.1** | Box + client setup, `doctor`, always-on Remote Control, Windows always-on |
-| 0.2 | `roost wake` / `roost sleep` from your phone, through a Raspberry Pi at home |
-| 0.3 | Your laptop keeps a live copy (Syncthing); `roost here` makes the laptop the main machine when the box is down |
+| 0.2 | Windows installer (`install.ps1`), guided sign-ins, live checks and `roost test`, **two-way laptop ↔ box sync**, and `roost wake` / `roost sleep` through a Raspberry Pi at home (in progress) |
 | 0.4 | Encrypted off-site vault (restic): `roost restore` your whole workspace on any computer |
 | 0.5 | Web dashboard + one-click Windows installer |
 

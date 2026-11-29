@@ -40,7 +40,7 @@ func WSLSystemd() step.Step {
 	}
 }
 
-var basePackages = []string{"tmux", "git", "curl"}
+var basePackages = []string{"tmux", "git", "curl", "syncthing"}
 
 // Packages: the command-line tools roost relies on.
 func Packages() step.Step {

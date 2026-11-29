@@ -18,6 +18,18 @@ type Node struct {
 	DNSName  string `json:"DNSName"`
 	OS       string `json:"OS"`
 	Online   bool   `json:"Online"`
+	// TailscaleIPs are the node's tailnet addresses, IPv4 first.
+	TailscaleIPs []string `json:"TailscaleIPs"`
+}
+
+// IPv4 returns the node's tailnet IPv4 address, or "".
+func (n Node) IPv4() string {
+	for _, ip := range n.TailscaleIPs {
+		if !strings.Contains(ip, ":") {
+			return ip
+		}
+	}
+	return ""
 }
 
 // MagicDNSName is the name other devices reach this node by: the first label

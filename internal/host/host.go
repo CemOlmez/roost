@@ -8,11 +8,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Host is everything roost needs from the operating system.
@@ -38,6 +41,10 @@ type Host interface {
 	Getenv(key string) string
 	HomeDir() string
 	Username() string
+
+	// HTTP makes a request to a local service (Syncthing's API on 127.0.0.1)
+	// and returns the response body. A non-2xx status is an error.
+	HTTP(ctx context.Context, method, url string, header map[string]string, body []byte) ([]byte, error)
 }
 
 // Local is the real Host.
@@ -151,3 +158,33 @@ func (Local) Username() string {
 
 // IsNotExist reports whether err means a file does not exist.
 func IsNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
+
+// httpClient talks to services on this machine only, so it fails fast.
+var httpClient = &http.Client{Timeout: 15 * time.Second}
+
+// HTTP implements Host.
+func (Local) HTTP(ctx context.Context, method, url string, header map[string]string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode/100 != 2 {
+		return b, fmt.Errorf("%s %s: %s: %s", method, url, resp.Status, strings.TrimSpace(string(b)))
+	}
+	return b, nil
+}

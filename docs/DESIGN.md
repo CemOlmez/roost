@@ -48,6 +48,8 @@ There is **one live copy** of your work (on the *primary*). Everything else is a
 | **Workspace** | What follows you around: your project folders, your Claude history and settings, and selected dotfiles. |
 | **Control** | The `roost` CLI and a small web dashboard that runs on every box and is only reachable over your tailnet. |
 
+> **Superseded (2026-11-29):** sync is two-way and lossless instead of a primary lease. You can work on either machine, and conflicts are kept side by side. See [decisions/26-11-29_two-way-sync-never-lose.md](decisions/26-11-29_two-way-sync-never-lose.md). The rest of this section is kept for history.
+
 ### Why "one primary" instead of "everything syncs everywhere"
 
 Two machines editing the same repo at the same time is how you get sync conflicts and corrupted `.git` folders. Roost uses a **lease**: the primary holds it, and the other boxes are warm copies. Moving the lease is one command, `roost here`. That rule is what makes "it's always up to date" true, instead of "usually up to date, plus conflict files".
@@ -189,7 +191,7 @@ roost dash                 open the web dashboard (tailnet only)
 
 ## Roadmap
 
-The current roadmap with versions is in the [README](../README.md#roadmap), and open work is in [`tasks/backlog.md`](../tasks/backlog.md). In short: **v0.1** box + client setup (shipped) → **v0.2** wake/sleep via a waker → **v0.3** sync + `roost here` → **v0.4** vault + `restore` → **v0.5** dashboard + Windows installer.
+The current roadmap with versions is in the [README](../README.md#roadmap), and open work is in [`tasks/backlog.md`](../tasks/backlog.md). In short: **v0.1** box + client setup (shipped) → **v0.2** two-way laptop↔box sync, live verification, wake/sleep via a waker → **v0.4** vault + `restore` → **v0.5** dashboard. (`roost here` was dropped with the primary lease.)
 
 ## Open questions
 

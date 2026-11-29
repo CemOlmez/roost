@@ -6,7 +6,7 @@ Everything `roost init` sets up and `roost doctor` checks. The engine that runs 
 
 - **`steps.go`**: `All()` (run order), `ByID`, `Confirm`, embedded `Asset`, shared helpers (`sudo`, `sudoWriteFile`, `shell`, `readText`).
 - **`encode_live_test.go`**: `-tags live` test against the real Windows host (read-only).
-- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
+- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`sync.go`**: Syncthing service, privacy, folder pairing (`Share`), sync health. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
 - **`assets/`**: embedded files. See `assets/README.md`.
 
 ## Inventory
@@ -16,12 +16,14 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | ID | Ensures | Roles | WSL only | Fix | How it checks |
 |---|---|---|---|---|---|
 | `wsl-systemd` | systemd is PID 1 in WSL | B C | ✓ | auto (sudo; needs `wsl --shutdown`) | `/proc/1/comm`, `/etc/wsl.conf` |
-| `packages` | tmux, git, curl | B C | | auto (apt) | `LookPath` |
+| `packages` | tmux, git, curl, syncthing | B C | | auto (apt) | `LookPath` |
 | `tailscale-installed` | tailscale CLI | B C | | auto (official script) | `LookPath` |
 | `tailscale-connected` | connected, reachable as `name` (detects `name-1` duplicates), Tailscale SSH on | B C | | auto (`tailscale set`, then bare `up` if down) | `status --json` DNSName, `debug prefs` |
 | `claude-installed` | Claude Code CLI | B C | | auto (official script) | `LookPath`, `~/.local/bin/claude` |
 | `claude-login` | subscription login (not an API key) | B C | | auto (`claude auth login --claudeai`, prints the link + signup URL) | `claude auth status --json` (`loggedIn`, `authMethod == claude.ai`); falls back to `$CLAUDE_CONFIG_DIR/.credentials.json` on older Claude Code |
 | `linger` | user services run without a session | B | | auto (`loginctl`) | `loginctl show-user` |
+| `syncthing-running` | Syncthing user service up, API answering | B C | | auto (`syncthing generate --no-default-folder` if no config, `systemctl --user enable --now syncthing`, wait for API) | `is-active`, config.xml readable |
+| `syncthing-private` | listens on the Tailscale IP only; discovery, relays, NAT, usage reports off | B C | | auto (REST `PATCH /rest/config/options`) | `GET /rest/config/options` vs `PrivateOptions(tailscale IP)` |
 | `remote-control` | `roost-rc` user service running Claude in tmux socket `roost-rc`, unit up to date | B | | auto (unit + systemctl) | rendered template == file, `is-active`, `tmux -L roost-rc has-session` |
 | `remote-control-connected` | Remote Control is connected to the Claude account (box listed in the app) | B | | auto: waits up to 45 s; answers the first-run "Trust <dir>? [y/N]" with `tmux send-keys` **only after the user says yes** | `tmux -L roost-rc capture-pane`: `claude.ai/code?environment=` on screen, or the trust question |
 | `wslconfig` | `.wslconfig` `vmIdleTimeout=-1` | B | ✓ | auto (backup + edit) | `ini.Get` on Windows profile |
@@ -30,6 +32,8 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | `bios` | power on after AC loss, WoL | B | ✓ | manual, `MarkDone` (init asks "Done this already?", or later `roost confirm bios`) | marker file |
 | `phone` | a phone on the tailnet | B C | | manual (app download links); init waits and re-checks | tailnet peer OS android/iOS |
 | `box-reachable` | the box answers over Tailscale | C | | manual (set up / switch on the box); init waits | `tailscale ping --c 1 --timeout 3s <box>`; status says offline vs. unknown |
+| `sync-folders` | chosen folders shared laptop ↔ box | C | | auto: asks which folders (+ Claude history), explains the merge with sizes on both sides, confirms; box side via SSH `roost sync join` (paused) → laptop `Share` (paused) → `sync resume` on both | local folders exist, unpaused, shared with the box |
+| `sync-healthy` | box connected, nothing waiting, no conflict copies | C | | manual (resolve conflicts; wake the box) | REST connections + completion + db/status; `find … *.sync-conflict-*` |
 | `box-healthy` | SSH to the box works and its own doctor passes | C | | manual (approve SSH once / fix on the box); init waits | `ssh -o BatchMode=yes … <user>@<box> $HOME/.local/bin/roost doctor --json` |
 
 ## Naming

@@ -85,15 +85,15 @@ func TestPackages(t *testing.T) {
 	t.Parallel()
 	h := hosttest.New().Bin("tmux", "apt-get").
 		On("sudo apt-get update -qq", "", nil).
-		On("sudo apt-get install -y -qq git curl", "", nil)
+		On("sudo apt-get install -y -qq git curl syncthing", "", nil)
 	e := env(h, config.RoleClient)
-	if r := Packages().Check(ctx, e); r.OK || r.Detail != "missing: git, curl" {
+	if r := Packages().Check(ctx, e); r.OK || r.Detail != "missing: git, curl, syncthing" {
 		t.Errorf("Check = %+v", r)
 	}
 	if err := Packages().Fix(ctx, e); err != nil {
 		t.Fatalf("Fix: %v", err)
 	}
-	if !h.Ran("sudo apt-get install -y -qq git curl") {
+	if !h.Ran("sudo apt-get install -y -qq git curl syncthing") {
 		t.Errorf("calls = %v", h.Calls)
 	}
 
@@ -448,7 +448,7 @@ func TestBIOSConfirm(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
-	rcConnectWait, rcPollEvery = 200*time.Millisecond, time.Millisecond
+	rcConnectWait, rcPollEvery, syncStartWait = 200*time.Millisecond, time.Millisecond, 50*time.Millisecond
 	os.Exit(m.Run())
 }
 

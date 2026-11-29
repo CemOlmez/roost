@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/cemolmez/roost/internal/host/hosttest"
@@ -18,7 +19,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 	if Path(h) != "/home/dev/.config/roost/config.toml" {
@@ -74,5 +75,23 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 	h := hosttest.New().File("/home/dev/.config/roost/config.toml", "role = \"server\"\nname = \"devbox\"\n")
 	if _, err := Load(h); err == nil || errors.Is(err, ErrNotFound) {
 		t.Errorf("Load() error = %v, want a validation error", err)
+	}
+}
+
+func TestSyncPath(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []string{"projects", "JokerSoftWorkSpace", "work/client-a", ".claude/projects", "my.notes"} {
+		if err := SyncPath(ok); err != nil {
+			t.Errorf("SyncPath(%q) = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", ".", "..", "../x", "/etc", "projects/", ".ssh", ".claude", ".config/x", "My Stuff", "a;rm", "x/../y"} {
+		if err := SyncPath(bad); err == nil {
+			t.Errorf("SyncPath(%q) allowed", bad)
+		}
+	}
+	c := Config{Role: RoleClient, Name: "laptop", Sync: []string{"projects", ".gnupg"}}
+	if err := c.Validate(); err == nil {
+		t.Error("config with .gnupg in sync validated")
 	}
 }

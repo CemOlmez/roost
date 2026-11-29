@@ -31,6 +31,11 @@ type Fake struct {
 	Seqs map[string][]Result
 	// Calls records every command line run, in order.
 	Calls []string
+	// HTTPs scripts HTTP responses by "METHOD url"; HTTPSeqs change per call.
+	HTTPs    map[string]Result
+	HTTPSeqs map[string][]Result
+	// Requests records every HTTP request as "METHOD url body", in order.
+	Requests []string
 }
 
 // Result is a scripted command outcome.
@@ -53,6 +58,8 @@ func New() *Fake {
 		User:     "dev",
 		Commands: map[string]Result{},
 		Seqs:     map[string][]Result{},
+		HTTPs:    map[string]Result{},
+		HTTPSeqs: map[string][]Result{},
 	}
 }
 
@@ -193,3 +200,48 @@ func (f *Fake) HomeDir() string { return f.Home }
 
 // Username implements host.Host.
 func (f *Fake) Username() string { return f.User }
+
+// OnHTTP scripts the response to "METHOD url".
+func (f *Fake) OnHTTP(method, url, body string, err error) *Fake {
+	f.HTTPs[method+" "+url] = Result{Out: body, Err: err}
+	return f
+}
+
+// OnHTTPSeq scripts responses that change on each call; the last repeats.
+func (f *Fake) OnHTTPSeq(method, url string, results ...Result) *Fake {
+	f.HTTPSeqs[method+" "+url] = results
+	return f
+}
+
+// Requested reports whether a request starting with prefix ("PUT http://...")
+// was made, and returns its body.
+func (f *Fake) Requested(prefix string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.Requests {
+		if strings.HasPrefix(r, prefix) {
+			_, body, _ := strings.Cut(strings.TrimPrefix(r, prefix), " ")
+			return body, true
+		}
+	}
+	return "", false
+}
+
+// HTTP implements host.Host.
+func (f *Fake) HTTP(_ context.Context, method, url string, _ map[string]string, body []byte) ([]byte, error) {
+	key := method + " " + url
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Requests = append(f.Requests, key+" "+string(body))
+	if seq := f.HTTPSeqs[key]; len(seq) > 0 {
+		if len(seq) > 1 {
+			f.HTTPSeqs[key] = seq[1:]
+		}
+		return []byte(seq[0].Out), seq[0].Err
+	}
+	r, ok := f.HTTPs[key]
+	if !ok {
+		return nil, fmt.Errorf("hosttest: unscripted request %q", key)
+	}
+	return []byte(r.Out), r.Err
+}

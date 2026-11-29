@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -31,10 +32,13 @@ func run(t *testing.T, h *hosttest.Fake, stdin string, args ...string) (string, 
 // healthyClient is a non-WSL Linux client with everything in place.
 func healthyClient() *hosttest.Fake {
 	return hosttest.New().
-		Bin("tmux", "git", "curl", "tailscale", "claude").
+		Bin("tmux", "git", "curl", "syncthing", "tailscale", "claude").
 		File("/proc/sys/kernel/osrelease", "6.1.0-generic").
 		File("/home/dev/.claude/.credentials.json", "{}").
-		On("tailscale status --json", `{"BackendState":"Running","Self":{"HostName":"laptop","OS":"linux"},"Peer":{"p":{"HostName":"phone","OS":"android"}}}`, nil).
+		File("/home/dev/.local/state/syncthing/config.xml", `<configuration><gui tls="false"><address>127.0.0.1:8384</address><apikey>k</apikey></gui></configuration>`).
+		On("systemctl --user is-active --quiet syncthing", "", nil).
+		OnHTTP("GET", "http://127.0.0.1:8384/rest/config/options", `{"listenAddresses":["tcp://100.64.0.2:22000"],"urAccepted":-1}`, nil).
+		On("tailscale status --json", `{"BackendState":"Running","Self":{"HostName":"laptop","OS":"linux","TailscaleIPs":["100.64.0.2"]},"Peer":{"p":{"HostName":"phone","OS":"android"}}}`, nil).
 		On("tailscale debug prefs", `{"RunSSH":true,"OperatorUser":"dev"}`, nil).
 		On(pingBox, "pong", nil).
 		On(sshDoctor, boxHealthy, nil)
@@ -59,7 +63,7 @@ func TestVersion(t *testing.T) {
 func TestDoctorHealthyClient(t *testing.T) {
 	t.Parallel()
 	h := healthyClient()
-	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}); err != nil {
 		t.Fatal(err)
 	}
 	out, code := run(t, h, "", "doctor")
@@ -75,7 +79,7 @@ func TestDoctorJSONAndExitCode(t *testing.T) {
 	t.Parallel()
 	h := healthyClient()
 	delete(h.Bins, "tmux")
-	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}); err != nil {
 		t.Fatal(err)
 	}
 	out, code := run(t, h, "", "doctor", "--json")
@@ -111,7 +115,7 @@ func TestInitAsksThenSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg != (config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}) {
+	if !reflect.DeepEqual(cfg, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}) {
 		t.Errorf("saved config = %+v", cfg)
 	}
 	if !strings.Contains(out, "roost attach") {
@@ -144,7 +148,7 @@ func TestConfirm(t *testing.T) {
 func TestAttachClientUsesSSH(t *testing.T) {
 	t.Parallel()
 	h := hosttest.New().On("ssh -t dev@devbox tmux new-session -A -s main", "", nil)
-	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}); err != nil {
 		t.Fatal(err)
 	}
 	if out, code := run(t, h, "", "attach"); code != 0 {
@@ -155,7 +159,7 @@ func TestAttachClientUsesSSH(t *testing.T) {
 func TestStatusJSON(t *testing.T) {
 	t.Parallel()
 	h := healthyClient().On("tmux list-sessions -F #S", "main", nil)
-	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}); err != nil {
 		t.Fatal(err)
 	}
 	out, code := run(t, h, "", "status", "--json")
@@ -185,7 +189,7 @@ func TestExitCodes(t *testing.T) {
 func clientConfigured(t *testing.T) *hosttest.Fake {
 	t.Helper()
 	h := healthyClient()
-	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox"}); err != nil {
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Sync: []string{}}); err != nil {
 		t.Fatal(err)
 	}
 	return h
@@ -244,6 +248,44 @@ func TestRebootTestCancel(t *testing.T) {
 	t.Parallel()
 	h := clientConfigured(t)
 	if out, code := run(t, h, "n\n", "test", "reboot"); code != 0 || h.Ran(sshPrefix+"/mnt/c/Windows/System32/shutdown.exe /r /t 5 /c roost-test") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestInitSyncFlag(t *testing.T) {
+	t.Parallel()
+	h := healthyClient()
+	if _, code := run(t, h, "", "init", "--role", "client", "--name", "laptop", "--box", "devbox", "--sync", "none", "--yes"); code != 0 {
+		t.Fatal("init --sync none failed")
+	}
+	if cfg, _ := config.Load(h); cfg.Sync == nil || len(cfg.Sync) != 0 {
+		t.Errorf("Sync = %#v, want empty (chose none)", cfg.Sync)
+	}
+	if got := parseSyncFlag(" projects/, .claude/projects ,"); !reflect.DeepEqual(got, []string{"projects", ".claude/projects"}) {
+		t.Errorf("parseSyncFlag = %v", got)
+	}
+	if out, code := run(t, healthyClient(), "", "init", "--role", "client", "--name", "laptop", "--sync", ".ssh", "--yes"); code != 1 || !strings.Contains(out, "hidden folder") {
+		t.Errorf("--sync .ssh: code=%d out=%s", code, out)
+	}
+}
+
+func TestSyncJoinValidates(t *testing.T) {
+	t.Parallel()
+	if out, code := run(t, hosttest.New(), "", "sync", "join", "--peer-name", "laptop", "--peer-id", "X"); code != 1 || !strings.Contains(out, "join needs") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+	if out, code := run(t, hosttest.New(), "", "sync", "id", "--folder", "../etc"); code != 1 || !strings.Contains(out, "inside your home") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestSyncStatusOnBox(t *testing.T) {
+	t.Parallel()
+	h := healthyClient()
+	if err := config.Save(h, config.Config{Role: config.RoleBox, Name: "devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(t, h, "", "sync", "status"); code != 0 || !strings.Contains(out, "from the laptop") {
 		t.Errorf("code=%d out=%s", code, out)
 	}
 }

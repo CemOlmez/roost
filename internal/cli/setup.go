@@ -19,6 +19,7 @@ func newInitCmd(app *App) *cobra.Command {
 		flags config.Config
 		role  string
 		yes   bool
+		sync  string
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -47,6 +48,9 @@ func newInitCmd(app *App) *cobra.Command {
 			}
 			if flags.RCDir != "" {
 				cfg.RCDir = flags.RCDir
+			}
+			if cmd.Flags().Changed("sync") {
+				cfg.Sync = parseSyncFlag(sync)
 			}
 
 			u.Heading("roost init")
@@ -89,7 +93,22 @@ func newInitCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&flags.Box, "box", "", "client: the name of the box to connect to")
 	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: home)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "accept every default and fix without asking")
+	cmd.Flags().StringVar(&sync, "sync", "", "client: home folders to keep in sync with the box, comma-separated (e.g. projects,.claude/projects), or none")
 	return cmd
+}
+
+// parseSyncFlag turns "projects, docs" into a list; "none" or "" means none.
+func parseSyncFlag(s string) []string {
+	out := []string{}
+	if strings.EqualFold(strings.TrimSpace(s), "none") {
+		return out
+	}
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.Trim(strings.TrimSpace(f), "/"); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func newDoctorCmd(app *App) *cobra.Command {

@@ -12,10 +12,11 @@ Each package has its own README.
 |---|---|---|---|
 | `cli` | cobra commands; turns flags/config into step runs and output | `App`, `Execute`, `NewRootCmd` | step, steps, config, host, tailscale, ui |
 | `step` | the engine: step type, run in check/fix mode, report | `Step`, `Env`, `Result`, `Pass`, `Failf`, `Run`, `Report`, `ErrRestartRequired` | config, host, ui |
-| `steps` | the setup checklist and its embedded assets | `All`, `ByID`, `Confirm`, `Asset`, `BoxName`, `PingBox`, `SSHBox`, `BoxDoctor`, one constructor per step | step, host, config, tailscale, ini |
-| `host` | the only OS access: commands, files, env; WSL/Windows helpers | `Host`, `Local`, `IsWSL`, `HasSystemd`, `PowerShell`, `WindowsEnvDir`, `WindowsPath`, `WSLToWindows`, `WSLDistro`, `IsLaptop`, `IsNotExist`; `Host` also has `CreateTemp`, `Remove` | — |
-| `host/hosttest` | in-memory scripted `Host` for tests | `New`, `Fake.On/File/Dir/Bin/Ran`, `Fake.Written` | host |
-| `config` | per-machine config file (role, name, box, rc_dir) | `Config`, `Role`, `Load` (validates), `Save`, `SafePath`, `Dir`, `Path`, `ErrNotFound` | host |
+| `steps` | the setup checklist and its embedded assets | `All`, `ByID`, `Confirm`, `Asset`, `BoxName`, `PingBox`, `SSHBox`, `BoxDoctor`, `LocalIdentity`, `Share`, `SetPaused`, `StopSharing`, `GetSyncState`, one constructor per step | step, host, config, tailscale, ini, syncthing |
+| `host` | the only OS access: commands, files, env; WSL/Windows helpers | `Host`, `Local`, `IsWSL`, `HasSystemd`, `PowerShell`, `WindowsEnvDir`, `WindowsPath`, `WSLToWindows`, `WSLDistro`, `IsLaptop`, `IsNotExist`; `Host` also has `CreateTemp`, `Remove`, `HTTP` (local services only) | — |
+| `host/hosttest` | in-memory scripted `Host` for tests | `New`, `Fake.On/OnSeq/File/Dir/Bin/Ran`, `Fake.OnHTTP/OnHTTPSeq/Requested`, `Fake.Written` | host |
+| `config` | per-machine config file (role, name, box, rc_dir, sync) | `Config`, `Role`, `Load` (validates), `Save`, `SafePath`, `SyncPath`, `ClaudeHistory`, `Dir`, `Path`, `ErrNotFound` | host |
+| `syncthing` | the local Syncthing's REST API (via `Host.HTTP`), safe folder defaults | `Open`, `Client` (`MyID`, `Get/SetOptions`, `PutDevice`, `Folders`, `PutFolder`, `SetPaused`, `RemoveFolder`, `Connected`, `PeerCompletion`, `Status`), `PrivateOptions`, `SafeFolder`, `FolderID`, `Ignores`, `ConfigDir` | host |
 | `tailscale` | parse `tailscale status --json` / `debug prefs` | `GetStatus`, `ParseStatus`, `GetPrefs`, `Status`, `Node` (`MagicDNSName`, `IsPhone`), `Prefs` | host |
 | `ini` | comment-preserving get/set for wsl.conf and .wslconfig | `Get`, `Set` | — |
 | `ui` | checklist output (✓ ✗ ! -) and prompts | `UI`, `New`, `OK/Fail/Warn/Skip/Hint/Heading`, `Println/Printf`, `Bold/Dim`, `Confirm`, `Ask`, `IsNonTerminalFile` | — |

@@ -5,6 +5,7 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Two-way laptop ↔ box sync** (Syncthing over Tailscale). `roost init` on the laptop asks which folders to sync, plus optionally Claude chat history. It shows the first merge with sizes on both machines and starts after you confirm. Lossless by design: folders start paused with versioning on, every conflict copy is kept, and replaced or deleted files stay in `.stversions/` for 30 days. New steps: `syncthing-running`, `syncthing-private` (tailnet only, no relays or discovery), `sync-folders`, `sync-healthy` (also lists conflict copies). New commands: `roost sync status|pause|resume|off` and `roost init --sync`. Syncthing joins the base packages.
 - `install.ps1`, a Windows starting point (`irm …/install.ps1 | iex` in PowerShell, no admin): checks the Windows build, CPU virtualization and Ethernet; installs WSL (one UAC prompt, resumes after the restart) and Ubuntu when missing; lets you pick which WSL distro roost uses; then installs roost inside it and runs `roost init`, restarting WSL itself when a step asks for it. `ROOST_DRY_RUN=1` explains without changing anything.
 
 - `roost init` no longer stops at steps only you can do. It shows direct links (app downloads, account sign-up), waits for you to press Enter, checks again and carries on. Type `s` to skip. For the BIOS step it asks "Done this already?".

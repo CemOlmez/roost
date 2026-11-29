@@ -6,6 +6,25 @@ true; this says how it got that way.
 
 ---
 
+## 2026-11-29 — Two-way sync, laptop ↔ box
+
+**Why:** the author works on the laptop on the go (box possibly off), and on the box from the phone. He wants both to match whenever both are up, and **nothing ever lost**. Decision record: `docs/decisions/26-11-29_two-way-sync-never-lose.md`. It supersedes the "one primary" lease; `roost here` is dropped.
+
+**Shipped:** `internal/syncthing` (REST client), `Host.HTTP`, the steps `syncthing-running`, `syncthing-private`, `sync-folders` and `sync-healthy`, the commands `roost sync …` and `init --sync`. The laptop drives pairing: it asks the box over SSH (`roost sync id`, `roost sync join`, `roost sync resume`), so both sides use the same code.
+
+**Findings on the way:**
+- `syncthing cli config devices add --addresses …` **panics** in 1.27 (recli, slice values). So: REST API.
+- Ubuntu's 1.27 package keeps config in `~/.local/state/syncthing`. A first `serve` would create a sample `~/Sync` folder, so we use `syncthing generate --no-default-folder` before enabling the unit.
+- Two instances dialing each other at the same moment race ("already connected"). It resolves itself within about a minute.
+- MagicDNS works inside WSL (resolv.conf → 100.100.100.100), but Syncthing addresses use the peer's Tailscale IP anyway.
+- `.stignore` is per device, never synced, so roost writes it on both sides.
+
+**Verified with real Syncthing (scratch homes, nothing of the author's touched):**
+- Manual run: merge (only-A, only-B, identical, edited on both → newer + `sync-conflict` copy); `node_modules` ignored; a delete on A lands in B's `.stversions`; B off → A reports 2 waiting → B back → synced in about 5 s.
+- `go test -tags live -run TestLiveSyncMergeNeverLoses` (roost's own `Share`/`SetPaused` against two instances): PASS.
+
+---
+
 ## 2026-11-29 — Setup is tested, not just configured
 
 **Why:** the author asked that every setup item be automatic and then *proven*: pings, logins, the PC actually coming back on.

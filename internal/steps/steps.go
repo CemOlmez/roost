@@ -42,6 +42,8 @@ func All() []step.Step {
 		ClaudeInstalled(),
 		ClaudeLoggedIn(),
 		Linger(),
+		SyncthingRunning(),
+		SyncthingPrivate(),
 		RemoteControlService(),
 		RemoteControlConnected(),
 		WSLConfig(),
@@ -51,6 +53,8 @@ func All() []step.Step {
 		Phone(),
 		BoxReachable(),
 		BoxHealthy(),
+		SyncFolders(),
+		SyncHealthy(),
 	}
 }
 
