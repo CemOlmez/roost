@@ -4,6 +4,12 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Added
+- `install.ps1`, a Windows starting point (`irm …/install.ps1 | iex` in PowerShell, no admin): checks the Windows build, CPU virtualization and Ethernet; installs WSL (one UAC prompt, resumes after the restart) and Ubuntu when missing; lets you pick which WSL distro roost uses; then installs roost inside it and runs `roost init`, restarting WSL itself when a step asks for it. `ROOST_DRY_RUN=1` explains without changing anything.
+
+### Changed
+- `roost init` exits with code **3** when it stopped because WSL must be restarted (was 1), so scripts can restart and re-run it.
+
 ## [0.1.0] - 2026-11-13
 
 ### Added

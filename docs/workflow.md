@@ -42,6 +42,7 @@ A new idea goes into `tasks/backlog.md` immediately, with its **ripple**: which 
 | Windows step / PowerShell | unit test of the parser + a real run on Windows (log in `NOTES.md`) |
 | CLI command / flags | `internal/cli/cli_test.go` + run the binary |
 | Installer | `make snapshot`, serve `dist/` locally, `ROOST_BASE_URL=… ROOST_BIN_DIR=… ROOST_NO_INIT=1 sh install.sh` |
+| Windows installer (`install.ps1`) | CI job "PowerShell lint" (PSScriptAnalyzer); from WSL: copy to `C:\Users\Public`, run `powershell.exe -NoProfile -Command '$env:ROOST_DRY_RUN="1"; Get-Content -Raw C:\Users\Public\x.ps1 \| iex'`; first-time WSL install only on a real machine (log in `NOTES.md`) |
 | Release config | CI job "Release config builds" (goreleaser snapshot) |
 | Docs only | links resolve; commands shown actually exist (`roost --help`) |
 

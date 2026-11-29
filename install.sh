@@ -17,7 +17,7 @@ BIN_DIR="${ROOST_BIN_DIR:-$HOME/.local/bin}"
 say() { printf '%s\n' "$*"; }
 die() { printf 'roost install: %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Linux" ] || die "roost runs on Linux (on Windows, run this inside WSL Ubuntu)."
+[ "$(uname -s)" = "Linux" ] || die "roost runs on Linux. On Windows, run in PowerShell: irm https://raw.githubusercontent.com/$REPO/main/install.ps1 | iex"
 
 case "$(uname -m)" in
   x86_64 | amd64) arch=amd64 ;;

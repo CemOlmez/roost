@@ -6,6 +6,25 @@ true; this says how it got that way.
 
 ---
 
+## 2026-11-29 — Windows starting point (`install.ps1`)
+
+**Why:** the README's "Before you start" made users install WSL and Ubuntu by hand before roost could help. The author asked that roost itself say what's missing and install it.
+
+**Shipped (on `main`, not yet released):**
+- `install.ps1`, run via `irm … | iex` as the normal user. It checks the Windows build (≥19041), CPU virtualization (`HypervisorPresent` or `VirtualizationFirmwareEnabled`) and Ethernet (`NdisPhysicalMedium` 14; skipped on laptops, `PCSystemType` 2). It installs WSL with one fixed elevated command and resumes after the restart through an HKCU `RunOnce` entry. It installs Ubuntu if there's no distro, or lets you pick one if there are several, which covers the "make this WSL the main one" wish. It refuses root-default distros, then runs `install.sh` inside the distro and loops on exit code 3.
+- `roost init` exits **3** when stopped for a restart (`cli.ExitRestart`).
+
+**Decisions:**
+- **Distros are read from the registry (`HKCU\…\Lxss`), not `wsl -l`.** The latter is UTF-16 and localized.
+- **`wsl.exe --exec sh -c`, and no double quotes in the passed scripts.** `wsl -- …` goes through the login shell, which expands `$VARS` too early. PowerShell 5.1 passes embedded `"` to native programs unescaped. Verified live: `$HOME`, `$ID`, exit code 3 and a curl pipe all survive.
+- **The script body is inside `& { }` and ends with `return`, never `exit`.** Under `iex`, `exit` would close the user's PowerShell window and leak variables into their session.
+- **The installer is not elevated as a whole.** Only `wsl --install --no-distribution` runs as admin, keeping rule 7 (no elevated code from disk or with user inputs).
+- **Root-default distros get instructions, not automation.** Creating a user means choosing a password; roost doesn't handle passwords.
+
+**Verified:** dry run on the laptop (Windows 26300, Ubuntu): every check passes, and the caller's window survives. Quoting probe: `ubuntu debian`, `/home/cem`, `exit=3`, real v0.1.0 download into a temp dir with exit 0.
+
+---
+
 ## 2026-11-13 — Pre-release audit: correctness, security, docs
 
 Three independent reviews before going public. Fixed:

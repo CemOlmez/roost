@@ -25,23 +25,41 @@ type App struct {
 	Commit  string
 }
 
+// Exit codes. Scripts (install.ps1) rely on these, so they are part of the
+// interface: change them only with a CHANGELOG entry.
+const (
+	ExitOK      = 0 // everything passed
+	ExitFailed  = 1 // something needs attention, or an error
+	ExitRestart = 3 // a fix needs the machine (WSL) restarted, then run init again
+)
+
 // errUnhealthy makes the process exit 1 without printing an extra error
 // (the checklist output already says what's wrong).
 var errUnhealthy = errors.New("setup incomplete")
+
+// errRestart is errUnhealthy's twin for a run that stopped for a restart.
+var errRestart = errors.New("restart required")
 
 // Execute runs roost and returns the process exit code.
 func Execute(ctx context.Context, app *App, args []string) int {
 	cmd := NewRootCmd(app)
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(ctx)
+	code := exitCode(err)
+	if code == ExitFailed && !errors.Is(err, errUnhealthy) {
+		_, _ = fmt.Fprintf(app.Err, "roost: %v\n", err)
+	}
+	return code
+}
+
+func exitCode(err error) int {
 	switch {
 	case err == nil:
-		return 0
-	case errors.Is(err, errUnhealthy):
-		return 1
+		return ExitOK
+	case errors.Is(err, errRestart):
+		return ExitRestart
 	default:
-		_, _ = fmt.Fprintf(app.Err, "roost: %v\n", err)
-		return 1
+		return ExitFailed
 	}
 }
 

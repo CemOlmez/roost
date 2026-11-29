@@ -5,7 +5,7 @@ The journal is `NOTES.md`; git owns commit history.
 
 > **▶ Picking this up fresh?** Read `tasks/handoff.md` first.
 
-## As of 2026-11-14
+## As of 2026-11-29
 
 - **Phase:** v0.1.0 released (public, github.com/CemOlmez/roost); not yet validated on real box hardware
 - **Stack:** Go 1.27, cobra, BurntSushi/toml; GoReleaser; GitHub Actions. Linux only (amd64, arm64, armv7).
@@ -15,6 +15,7 @@ The journal is `NOTES.md`; git owns commit history.
 - `roost init` / `doctor` / `status` / `attach` / `rc` / `confirm` / `version`, plus shell completion
 - 13 setup steps (see `internal/steps/README.md`), every one unit-tested with `hosttest.Fake`; a `-tags live` test for the Windows bridge
 - `doctor` and `status` verified on the author's laptop (WSL, client role, and box role via temp config)
+- `install.ps1` (Windows starting point, unreleased on `main`): dry run verified on the author's laptop; quoting, `$HOME`, exit-code passthrough and a real `install.sh` download through `wsl.exe --exec` verified. Fresh WSL/Ubuntu install and the RunOnce resume not yet run on a real machine.
 - `install.sh` verified end-to-end against a local build (incl. checksum-tamper refusal) and against the real v0.1.0 release; provenance attestation confirmed
 - CI: tests (race), golangci-lint, shellcheck, goreleaser snapshot, govulncheck, CodeQL, Dependabot; actions pinned by SHA; release has provenance attestation
 - Pre-release audit findings fixed (see NOTES 2026-11-13)
@@ -25,5 +26,5 @@ The journal is `NOTES.md`; git owns commit history.
 
 ## Known gaps / risks
 
-- Unverified on real hardware: RoostKeepAlive keeping WSL alive after reboot, `claude remote-control` running headless under systemd+tmux (first-run prompts?), the elevated script under a real UAC prompt.
+- Unverified on real hardware: `install.ps1` on a PC without WSL (UAC prompt, restart + RunOnce resume, Ubuntu first-run prompt), RoostKeepAlive keeping WSL alive after reboot, `claude remote-control` running headless under systemd+tmux (first-run prompts?), the elevated script under a real UAC prompt.
 - `tailscale up` inside WSL vs Tailscale on Windows: only the WSL variant is supported and tested.

@@ -74,9 +74,12 @@ func newInitCmd(app *App) *cobra.Command {
 			u.Heading("Setting up this machine as a " + string(cfg.Role))
 			rep := step.Run(ctx, newEnv(app, cfg, u), steps.All(), step.ModeFix)
 			summarize(u, rep, step.ModeFix)
-			if rep.Healthy() {
+			switch {
+			case rep.Healthy():
 				nextSteps(u, cfg)
 				return nil
+			case rep.Stopped:
+				return errRestart
 			}
 			return errUnhealthy
 		},

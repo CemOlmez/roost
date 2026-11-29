@@ -24,7 +24,8 @@ Test files, unless you're changing behaviour.
 ## Discipline
 
 - Write to `app.Out`/`app.Err`, never `os.Stdout`. Return errors and never call `os.Exit`.
-- "Something needs attention" returns `errUnhealthy` (exit 1, no extra message).
+- "Something needs attention" returns `errUnhealthy` (exit 1, no extra message). A run stopped for a WSL restart returns `errRestart` (exit 3).
+- Exit codes (`ExitOK`, `ExitFailed`, `ExitRestart`) are an interface: `install.ps1` re-runs `roost init` on 3. Changing one needs a CHANGELOG entry and an `install.ps1` update.
 - Commands stay thin: setup behaviour belongs in a step, not in a command.
 
 ## Cross-references

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -142,5 +144,23 @@ func TestStatusJSON(t *testing.T) {
 	out, code := run(t, h, "", "status", "--json")
 	if code != 0 || !strings.Contains(out, `"tailnet": "connected"`) || !strings.Contains(out, `"phone"`) {
 		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{nil, ExitOK},
+		{errUnhealthy, ExitFailed},
+		{errors.New("boom"), ExitFailed},
+		{errRestart, ExitRestart},
+		{fmt.Errorf("wrapped: %w", errRestart), ExitRestart},
+	} {
+		if got := exitCode(tc.err); got != tc.want {
+			t.Errorf("exitCode(%v) = %d, want %d", tc.err, got, tc.want)
+		}
 	}
 }

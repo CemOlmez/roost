@@ -23,6 +23,7 @@ Framings that must not be gotten wrong:
 - **`.github/`**: CI, security scans, release, Dependabot. See `.github/README.md`.
 - **`.claude/skills/`**: vendored Go skills (samber/cc-skills-golang, MIT): cli, project-layout, testing, error-handling, security, continuous-integration.
 - **`install.sh`**: the curl-pipe installer; downloads a release and verifies its checksum.
+- **`install.ps1`**: the Windows starting point (`irm | iex`): installs WSL/Ubuntu if missing, picks the distro, then runs `install.sh` inside it and re-runs `roost init` on exit code 3.
 - **`STATE.md`**: current snapshot. Rewritten in place, never appended.
 - **`NOTES.md`**: dated journal, newest first. Also holds real-hardware test logs.
 - **`README.md`**: user-facing. **`CONTRIBUTING.md`**, **`SECURITY.md`**, **`CHANGELOG.md`**: standard OSS files.
@@ -36,7 +37,7 @@ Framings that must not be gotten wrong:
 | Add or change a command | `internal/cli/README.md`, `.claude/skills/golang-cli/SKILL.md` | `internal/step/run.go` | `internal/steps/assets/` |
 | Windows-side behaviour | `internal/steps/README.md`, `internal/steps/windows.go`, `internal/steps/assets/roost-windows.ps1` | `internal/host/platform.go` | `internal/tailscale/`, `internal/ini/` internals |
 | Fix a bug from a real setup | `NOTES.md` (matching test log), `internal/steps/README.md` | the step's test in `steps_test.go` | `docs/DESIGN.md` |
-| Installer / release | `install.sh`, `.goreleaser.yaml`, `.github/README.md` | `docs/ARCHITECTURE.md` § Releases | `internal/` |
+| Installer / release | `install.sh`, `install.ps1`, `.goreleaser.yaml`, `.github/README.md` | `docs/ARCHITECTURE.md` § Releases | `internal/` |
 | Plan a roadmap feature (wake, sync, vault) | `docs/DESIGN.md`, `tasks/backlog.md` | `docs/decisions/` | `internal/cli/`, assets |
 | User-facing docs | `README.md` | `docs/ARCHITECTURE.md` | `internal/`, `.claude/` |
 

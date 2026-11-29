@@ -8,6 +8,14 @@
 
 Roost turns a machine you already own (a Windows gaming PC with WSL, a VPS, a Raspberry Pi) into an **always-on Linux dev box**. You reach it from your phone with Claude Code Remote Control, and from your laptop with SSH or VS Code. It comes back by itself after reboots and power cuts.
 
+**Windows** (PowerShell, no admin needed): installs WSL and Ubuntu if you don't have them, then roost:
+
+```powershell
+irm https://raw.githubusercontent.com/CemOlmez/roost/main/install.ps1 | iex
+```
+
+**Linux** (Ubuntu/Debian, a VPS, a Raspberry Pi, or inside an existing WSL):
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CemOlmez/roost/main/install.sh | sh
 ```
@@ -42,7 +50,7 @@ Your work lives on **one machine, the box**. Your laptop and phone are windows i
 
 ## Before you start
 
-Roost automates everything it can. These things need you, because they involve accounts, passwords or hardware:
+Roost installs and configures the software itself, including WSL and Ubuntu on Windows. These things need you, because they involve accounts, passwords or hardware:
 
 **Accounts**
 - [ ] **A Claude subscription (Pro, Max, Team or Enterprise).** Remote Control doesn't work with an API key.
@@ -54,8 +62,7 @@ Roost automates everything it can. These things need you, because they involve a
 - [ ] **Termius** (optional), for running commands yourself.
 
 **The box machine**
-- [ ] Linux (Ubuntu/Debian; Raspberry Pi OS 64- or 32-bit), or **Windows 10 (2004+) / 11 with WSL2 + Ubuntu**.
-  New to WSL? Right-click Start → **Terminal (Admin)**, run `wsl --install`, and reboot. Ubuntu opens by itself and asks you to create a username and password. **Remember that password: it's the `sudo` password roost asks for.** After that, open **Ubuntu** from the Start menu whenever you need it.
+- [ ] Linux (Ubuntu/Debian; Raspberry Pi OS 64- or 32-bit), or **Windows 10 (2004+) / 11**. On Windows you don't need WSL yet: `install.ps1` installs it. When Ubuntu asks you to create a username and password, **remember the password: it's the `sudo` password roost asks for.**
 - [ ] For a home PC: an **Ethernet cable**. Wake-on-LAN needs it, and it's more reliable anyway.
 - [ ] Windows administrator rights (you'll get one UAC prompt).
 
@@ -69,11 +76,19 @@ Roost automates everything it can. These things need you, because they involve a
 
 ## Setup
 
-**1. On the box** (e.g. your home PC, inside Ubuntu):
+**1. On the box.** On a Windows PC, open **PowerShell** (Start → type "PowerShell") and run:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/CemOlmez/roost/main/install.sh | sh
+```powershell
+irm https://raw.githubusercontent.com/CemOlmez/roost/main/install.ps1 | iex
 ```
+
+It checks Windows (version, CPU virtualization, Ethernet), then:
+- **No WSL yet?** It installs it (one admin prompt), restarts Windows when you say so, and opens again by itself after you log back in.
+- **No Linux yet?** It installs Ubuntu, which asks you to create a username and password. **Use the same username on every machine.**
+- **More than one Linux?** You pick which one becomes roost's; the others aren't touched.
+- Then it installs roost inside that Linux and starts `roost init`. If a step needs WSL restarted, it does that and carries on.
+
+On Linux (a VPS, a Pi, or if you'd rather start inside Ubuntu), run the `curl … | sh` command from the top instead.
 
 Choose **box** and accept the name `devbox`. Roost then goes through its checklist:
 
@@ -92,13 +107,13 @@ Choose **box** and accept the name `devbox`. Roost then goes through its checkli
 - Roost asks before each fix: press **Enter** for yes.
 - When it needs `sudo`, it asks for your **Ubuntu password**.
 - It prints a **Tailscale login link**. Open it and sign in with the same account as your phone.
-- If it stops with **"restart WSL"**, open PowerShell, run `wsl --shutdown`, reopen Ubuntu, and run `roost init` again.
+- If it stops with **"restart WSL"** and you didn't start from `install.ps1`, open PowerShell, run `wsl --shutdown`, reopen Ubuntu, and run `roost init` again. (`install.ps1` does this for you.)
 - When it says **"Run claude, type /login"**, do that, then run `roost init` again.
 - On a Windows PC, click **Yes** on the administrator (UAC) prompt.
 
 **After the first run, close Ubuntu and open it again**, so that `roost` and `claude` are on your PATH. Then repeat `roost init` until it says **All set** (or only the `[your action]` items remain). It only ever touches what isn't set up yet.
 
-**2. On your laptop** (in Ubuntu/WSL): run the same install command and choose **client**. Then:
+**2. On your laptop:** run the same install command (PowerShell on Windows, `curl … | sh` on Linux) and choose **client**. Then:
 
 ```bash
 roost attach      # your persistent terminal, on the box
@@ -127,7 +142,7 @@ roost attach      # your persistent terminal, on the box
 
 ## Update and uninstall
 
-**Update:** re-run the install command. It installs the latest release and re-runs `roost init`, which is safe. Installer options: `ROOST_VERSION=v0.1.0` (pin a version), `ROOST_BIN_DIR=…` (install location), `ROOST_NO_INIT=1` (skip `roost init`).
+**Update:** re-run the install command. It installs the latest release and re-runs `roost init`, which is safe. `install.ps1` options: `ROOST_DISTRO=<name>` (skip the "which Linux" question), `ROOST_VERSION`, `ROOST_DRY_RUN=1` (check and explain, change nothing); set them first, e.g. `$env:ROOST_DRY_RUN=1`. `install.sh` options: `ROOST_VERSION=v0.1.0` (pin a version), `ROOST_BIN_DIR=…` (install location), `ROOST_NO_INIT=1` (skip `roost init`).
 
 **Uninstall:** undo the rows below that apply to you, then run `rm ~/.local/bin/roost` and `rm -r ~/.config/roost`.
 
@@ -149,6 +164,8 @@ Nothing is hidden, and every change can be undone.
 | Windows (box) | scheduled task **RoostKeepAlive** (starts WSL in a hidden window at your logon) | delete it in Task Scheduler |
 | Windows (box) | `powercfg`: sleep and hibernate on AC → never; hibernate (and Fast Startup) off | `powercfg /change standby-timeout-ac 30`, `powercfg /hibernate on` |
 | Windows (box) | Ethernet adapter: wake on magic packet | Device Manager → adapter → Power Management |
+| Windows (`install.ps1`, only if missing) | installs WSL and Ubuntu; may set your default WSL distro (asks) | `wsl --unregister Ubuntu` removes Ubuntu **and everything in it**; WSL itself: Settings → Apps |
+| Windows (`install.ps1`, only while WSL installs) | a one-time `RunOnce` entry that reopens the installer after the restart; Windows deletes it when it runs | nothing to undo |
 | Roost | `~/.config/roost/` | delete it |
 
 ## Roadmap

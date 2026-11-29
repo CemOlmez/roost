@@ -2,7 +2,7 @@
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | push to main, PRs | tidy check, build, `go test -race`, golangci-lint, shellcheck, goreleaser snapshot |
+| `ci.yml` | push to main, PRs | tidy check, build, `go test -race`, golangci-lint, shellcheck, PSScriptAnalyzer on `install.ps1`, goreleaser snapshot |
 | `security.yml` | push, PRs, weekly | govulncheck, CodeQL (security-extended) |
 | `release.yml` | tag `v*` | tests, then GoReleaser → GitHub Release with `roost_linux_<arch>.tar.gz` + `checksums.txt` |
 
