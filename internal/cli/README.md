@@ -7,6 +7,7 @@ See the inventory row in `internal/README.md` for the public API.
 - **`root.go`**: `App` (dependencies), `Execute` (exit codes), root command, helpers.
 - **`setup.go`**: `init`, `doctor`, `confirm` and the summary output.
 - **`ops.go`**: `status`, `attach`, `rc`, `version`.
+- **`open.go`**: `open <folder>` (`--continue`, `--list`, `--resume`, `--trust`), what the navigator runs.
 - **`power.go`**: `wake` (directly on the waker, or through it over SSH) and `sleep [--off]`.
 - **`sync.go`**: `done` (safe to close?), `sync status|pause|resume|off`, hidden `sync nudge` (run by the autowake timer, at most one wake per 10 min), plus hidden `sync id` / `sync join` that the laptop runs on the box over SSH while pairing.
 - **`test.go`**: `test reboot` / `power-cut` / `wake` / `wake-from-off` (take the box down, watch it come back) and the `watcher` polling helper. `App.Now`/`App.Sleep` make it testable without waiting.

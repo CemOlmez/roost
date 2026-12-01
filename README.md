@@ -158,6 +158,15 @@ Work on either machine. On the laptop, `roost init` lists your home folders with
 - The laptop syncs while Ubuntu is open on it.
 - `roost sync status` shows what's waiting. `roost sync pause` / `resume` / `off` (`off` never deletes files).
 
+## Working in your project folders from the phone
+
+On your laptop you `cd` into a project and run `claude` there, so that project's `CLAUDE.md`, settings and chats apply. Roost gives you the same from the phone. The Remote Control session on the box is a **navigator**: you tell it which project, and it starts a real Claude session *inside that folder*, which shows up in your app.
+
+> **You** (Claude app → Code → devbox → new session): "Open JokerSoftWorkSpace and continue my last chat there."
+> **Navigator:** runs `roost open ~/JokerSoftWorkSpace --continue`, then: "Started. Open **JokerSoftWorkSpace** in your session list."
+
+You can also say: *"show my recent chats in nermoWorkSpace"* (then pick one), or *"create ~/projects/recipe-app and start a session there"*. The first time Claude opens a folder, it asks whether you trust it, and the navigator asks *you* before saying yes. It's the same `roost open` command if you prefer a terminal (Termius → devbox): `roost open <folder>` with `--continue`, `--list` or `--resume <id>`.
+
 ## Your own network server (optional)
 
 By default your devices meet through Tailscale's free servers (your data still goes device to device). To use **your own** server instead, run [Headscale](https://headscale.net), the open-source replacement, on a small cloud server. Then set up every machine with `roost init --login-server https://your-server` (the same on each). On your phone, the Tailscale app has a setting to use an alternate server. Roost never logs a machine out by itself. To move a machine that's already connected, run `sudo tailscale logout` in a local terminal (not over SSH), then `roost init`.
@@ -177,6 +186,7 @@ By default your devices meet through Tailscale's free servers (your data still g
 | `roost wake` | Turn the box on, through your waker (on the waker, or from the laptop; from the phone: Termius → `pi` → `roost wake`) |
 | `roost sleep` / `roost sleep --off` | Put the box to sleep (programs stay open) or shut it down |
 | `roost test wake` / `wake-from-off` | From the laptop: sleep or shut down the box, wake it through the waker, watch it come back |
+| `roost open <folder>` | On the box: start Claude inside that folder with Remote Control (`--continue`, `--list`, `--resume <id>`, `--trust`). The navigator runs this for you |
 | `roost done` | Before closing the laptop: wake the box if needed, wait until your latest work is on it, then "Safe to close" |
 | `roost sync status` / `pause` / `resume` / `off` | Laptop ↔ box sync: what's waiting, conflicts; `off` stops syncing and keeps every file |
 | `roost init --sync projects,documents` | Choose the synced folders without the question (`--sync none` for none) |
@@ -215,6 +225,7 @@ Nothing is hidden, and every change can be undone.
 | Ubuntu (laptop, with a waker) | user timer `~/.config/systemd/user/roost-autowake.{service,timer}` (runs `roost sync nudge` every minute) | `systemctl --user disable --now roost-autowake.timer`, delete both files |
 | Synced folders | `.stignore` (only if the folder had none), `.stfolder/` marker, `.stversions/` (30-day copies of replaced or deleted files) | delete them after `roost sync off` |
 | Pi (waker) | installs `wakeonlan` (apt); stores the box's network card address in `~/.config/roost/config.toml` | `sudo apt remove wakeonlan` |
+| Ubuntu (box) | navigator folder `~/.local/share/roost/navigator/CLAUDE.md`; Remote Control starts there (was: your home folder). `roost open` adds hidden windows to the `roost-rc` tmux server | delete the folder (and set `rc_dir`); `roost rc attach` to see or close windows |
 | Roost | `~/.config/roost/` | delete it |
 
 ## Roadmap

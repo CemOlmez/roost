@@ -7,6 +7,7 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 ## [0.2.0] - 2026-12-01
 
 ### Added
+- **Work in project folders from the phone:** Remote Control on the box now starts in a **navigator** folder (`~/.local/share/roost/navigator`, with instructions) instead of your home folder. Ask it to "open JokerSoftWorkSpace" or to "continue my last chat in X", and it runs **`roost open`**, which starts Claude *inside* that folder (its `CLAUDE.md` and chats apply) with Remote Control, in a hidden tmux window. `--continue`, `--list` (from Claude's own session index) and `--resume <id>`. Claude's first-run "trust this folder?" is answered only with `--trust`, after you agree. New step `rc-navigator`.
 - **Auto-wake for sync:** with a waker, the laptop asks it to wake the box when your changes are waiting and the box is asleep (a user timer checks every minute; at most one wake per 10 minutes). New step `sync-autowake`; `roost init --waker <name>|none`.
 - **`roost done`:** before closing the laptop, it rescans, wakes the box if needed, waits until everything is on it, and says "Safe to close". Otherwise it says what's still only on the laptop.
 - **Better folder choice for sync:** home folders listed with sizes; tool folders (`go`, `Android`, …) marked; loose files in home flagged; big subfolders can be left out (`sync_skip`, written into `.stignore` on both machines).

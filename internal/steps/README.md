@@ -6,7 +6,7 @@ Everything `roost init` sets up and `roost doctor` checks. The engine that runs 
 
 - **`steps.go`**: `All()` (run order), `ByID`, `Confirm`, embedded `Asset`, shared helpers (`sudo`, `sudoWriteFile`, `shell`, `readText`).
 - **`encode_live_test.go`**: `-tags live` test against the real Windows host (read-only).
-- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`sync.go`**: Syncthing service, privacy, folder pairing (`Share`), sync health. **`autowake.go`**: the laptop timer that wakes the box through the waker when synced changes are waiting. **`waker.go`**: the waker role (wakeonlan, box MAC) plus `WakeMAC`, `SendWake`, `SleepCommand`. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
+- **`linux.go`**: WSL systemd, packages, linger. **`network.go`**: Tailscale, phone. **`claude.go`**: Claude Code + Remote Control service + connected check. **`sync.go`**: Syncthing service, privacy, folder pairing (`Share`), sync health. **`open.go`**: the navigator (`rc-navigator`) and `roost open`: `ResolveFolder`, `FolderSessions` (Claude's `sessions-index.json`, falling back to the chat log), `OpenSession` (tmux window + trust handling). **`autowake.go`**: the laptop timer that wakes the box through the waker when synced changes are waiting. **`waker.go`**: the waker role (wakeonlan, box MAC) plus `WakeMAC`, `SendWake`, `SleepCommand`. **`verify.go`**: live checks a client runs against its box (ping, SSH + remote doctor), also used by `roost test`. **`windows.go`**: everything on the Windows host.
 - **`assets/`**: embedded files. See `assets/README.md`.
 
 ## Inventory
@@ -24,6 +24,7 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | `linger` | user services run without a session | B | | auto (`loginctl`) | `loginctl show-user` |
 | `syncthing-running` | Syncthing user service up, API answering | B C | | auto (`syncthing generate --no-default-folder` if no config, `systemctl --user enable --now syncthing`, wait for API) | `is-active`, config.xml readable |
 | `syncthing-private` | listens on the Tailscale IP only; discovery, relays, NAT, usage reports off | B C | | auto (REST `PATCH /rest/config/options`) | `GET /rest/config/options` vs `PrivateOptions(tailscale IP)` |
+| `rc-navigator` | `~/.local/share/roost/navigator/CLAUDE.md` = embedded `roost-navigator.md` (only when `rc_dir` is unset) | B | | auto (write file) | file content |
 | `remote-control` | `roost-rc` user service running Claude in tmux socket `roost-rc`, unit up to date | B | | auto (unit + systemctl) | rendered template == file, `is-active`, `tmux -L roost-rc has-session` |
 | `remote-control-connected` | Remote Control is connected to the Claude account (box listed in the app) | B | | auto: waits up to 45 s; answers the first-run "Trust <dir>? [y/N]" with `tmux send-keys` **only after the user says yes** | `tmux -L roost-rc capture-pane`: `claude.ai/code?environment=` on screen, or the trust question |
 | `wslconfig` | `.wslconfig` `vmIdleTimeout=-1` | B | ✓ | auto (backup + edit) | `ini.Get` on Windows profile |

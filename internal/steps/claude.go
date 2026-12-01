@@ -170,7 +170,7 @@ func rcDir(env *step.Env) string {
 	if env.Config.RCDir != "" {
 		return env.Config.RCDir
 	}
-	return env.Host.HomeDir()
+	return NavigatorDir(env.Host)
 }
 
 // RemoteControlService: `claude remote-control` runs 24/7 as a user service

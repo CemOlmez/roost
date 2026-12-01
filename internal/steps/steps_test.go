@@ -251,7 +251,7 @@ func TestPhone(t *testing.T) {
 }
 
 func rcHost() *hosttest.Fake {
-	return hosttest.New().Bin("claude", "tmux").
+	return hosttest.New().Bin("claude", "tmux").Dir("/home/dev/.local/share/roost/navigator").
 		On("systemctl --user daemon-reload", "", nil).
 		On("systemctl --user enable roost-rc", "", nil).
 		On("systemctl --user restart roost-rc", "", nil).
@@ -273,9 +273,9 @@ func TestRemoteControlService(t *testing.T) {
 	unit := string(h.Files["/home/dev/.config/systemd/user/roost-rc.service"])
 	for _, want := range []string{
 		`Environment="PATH=/usr/bin:/home/dev/.local/bin:/usr/local/bin:/bin"`,
-		"ExecStart=/usr/bin/tmux -L roost-rc new-session -d -s roost-rc -c /home/dev /usr/bin/claude remote-control --name devbox",
+		"ExecStart=/usr/bin/tmux -L roost-rc new-session -d -s roost-rc -c /home/dev/.local/share/roost/navigator /usr/bin/claude remote-control --name devbox",
 		"ExecStop=/usr/bin/tmux -L roost-rc kill-session -t roost-rc",
-		"WorkingDirectory=/home/dev",
+		"WorkingDirectory=/home/dev/.local/share/roost/navigator",
 		"Restart=always",
 	} {
 		if !strings.Contains(unit, want) {

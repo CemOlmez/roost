@@ -103,7 +103,7 @@ func newInitCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&flags.LoginServer, "login-server", "", "use your own Tailscale-compatible server (Headscale), e.g. https://hs.example.com")
 	cmd.Flags().StringVar(&flags.Name, "name", "", "this machine's name on the tailnet")
 	cmd.Flags().StringVar(&flags.Box, "box", "", "client: the name of the box to connect to")
-	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: home)")
+	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: the navigator folder, which opens projects for you)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "accept every default and fix without asking")
 	cmd.Flags().StringVar(&sync, "sync", "", "client: home folders to keep in sync with the box, comma-separated (e.g. projects,.claude/projects), or none")
 	return cmd
@@ -208,7 +208,8 @@ func nextSteps(u *ui.UI, cfg config.Config) {
 	u.Println()
 	switch cfg.Role {
 	case config.RoleBox:
-		u.Println("Next: on your phone, open the Claude app → Code. " + cfg.Name + " is listed — open it and start typing.")
+		u.Println("Next: on your phone, open the Claude app → Code → " + cfg.Name + ", start a session, and say which project to open")
+		u.Println("      (e.g. \"open JokerSoftWorkSpace and continue my last chat\"). It starts Claude inside that folder.")
 		u.Println("      To see the Remote Control screen (QR code, sessions): roost rc attach")
 	case config.RoleClient:
 		u.Println("Next: roost attach   — opens your persistent terminal on " + cfg.Box)

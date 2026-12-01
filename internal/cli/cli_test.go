@@ -438,3 +438,41 @@ func TestNudgeWakesOnlyWhenNeededAndNotTooOften(t *testing.T) {
 		t.Error("tried to wake without a waker")
 	}
 }
+
+func TestOpenCommand(t *testing.T) {
+	t.Parallel()
+	if out, code := run(t, clientConfigured(t), "", "open", "~/x"); code != 1 || !strings.Contains(out, "runs on the box") {
+		t.Errorf("client: code=%d out=%s", code, out)
+	}
+	box := hosttest.New().Bin("claude", "tmux").
+		On("tmux -L roost-rc has-session -t roost-rc", "", nil).
+		On("tmux -L roost-rc new-window -d -P -F #{window_id} -t roost-rc: -n site -c /home/dev/site /usr/bin/claude --remote-control site", "@3", nil).
+		On("tmux -L roost-rc capture-pane -p -t @3", " Yes, I trust this folder", nil).
+		On("tmux -L roost-rc kill-window -t @3", "", nil)
+	if err := config.Save(box, config.Config{Role: config.RoleBox, Name: "devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(t, box, "", "open", "site"); code != 1 || !strings.Contains(out, "run again with --trust") {
+		t.Errorf("untrusted: code=%d out=%s", code, out)
+	}
+	if out, code := run(t, box, "", "open", "site", "--list"); code != 0 || !strings.Contains(out, "No chats in ~/site yet") {
+		t.Errorf("list: code=%d out=%s", code, out)
+	}
+	if out, code := run(t, box, "", "open", "site", "--continue", "--resume", "abc-12345"); code != 1 || !strings.Contains(out, "not both") {
+		t.Errorf("both: code=%d out=%s", code, out)
+	}
+}
+
+func TestWhen(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC)
+	for in, want := range map[time.Time]string{
+		now.Add(-2 * time.Hour):  "today 13:00",
+		now.Add(-20 * time.Hour): "yesterday",
+		now.AddDate(0, 0, -5):    "Nov 26",
+	} {
+		if got := when(now, in); got != want {
+			t.Errorf("when(%v) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -46,6 +46,7 @@ func All() []step.Step {
 		Linger(),
 		SyncthingRunning(),
 		SyncthingPrivate(),
+		RCNavigator(),
 		RemoteControlService(),
 		RemoteControlConnected(),
 		WSLConfig(),

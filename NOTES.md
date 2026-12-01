@@ -6,6 +6,20 @@ true; this says how it got that way.
 
 ---
 
+## 2026-12-01 — Navigator + `roost open`: sessions live in the project folder
+
+**Why:** the author works by `cd`-ing into a project (e.g. JokerSoftWorkSpace) and running `claude` there, so the project's CLAUDE.md applies and `/resume` shows that folder's chats. Remote Control on the box started every phone session in `$HOME`. His idea: the home session *navigates*. He tells it which folder, and it starts the real session there.
+
+**Facts, verified live on the laptop (Claude Code 2.1.333; isolated tmux, scratch folder, probe named roost-probe, killed after):**
+- `claude --remote-control [name]` starts an interactive session with Remote Control on, and combines with `--continue` / `--resume <id>`.
+- A never-opened folder shows "Accessing workspace … ❯ No, exit / Yes, I trust this folder". **The default is "No, exit"**, so accepting means Down then Enter.
+- Once connected, the screen shows `/remote-control is active`.
+- `~/.claude/projects/<path with non-alphanumerics → ->/` holds `<id>.jsonl` plus `sessions-index.json` (`sessionId`, `summary`, `firstPrompt`, `isSidechain`). Some logs contain no user message at all; those are skipped.
+
+**Shipped:** `rc-navigator` (embedded CLAUDE.md; Remote Control's default dir moves from `$HOME` to `~/.local/share/roost/navigator`, which also resolves the old "don't start sessions in $HOME next to ~/.ssh" backlog item). `roost open` runs `tmux -L roost-rc new-window -d … claude --remote-control <name> [--continue|--resume]`, then polls the pane. On the trust screen *without* `--trust` it kills the window and exits 1 with a message; the navigator then asks the user. Listing uses the index first, the log second. Live: `--list` on `~/projects` shows real chats, newest first.
+
+---
+
 ## 2026-12-01 — Auto-wake, `roost done`, folder choice, own server
 
 **Why:** the author pointed out the real gap. He works on the laptop with the PC asleep, closes the laptop, then wakes the PC from the phone, and the PC would have the *old* copy, because sync needs both machines on at once. He suggested the Pi as a relay holding only changes. Rejected: holding just the changes means writing our own sync engine (deletes, renames, concurrent edits), which is where data gets lost. Chosen instead: the Pi *wakes the PC*, so changes go straight laptop → PC. The full-copy-on-Pi option stays possible later.

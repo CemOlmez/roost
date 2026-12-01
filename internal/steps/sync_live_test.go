@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cemolmez/roost/internal/host"
+	"github.com/cemolmez/roost/internal/step"
 	"github.com/cemolmez/roost/internal/syncthing"
 )
 
@@ -129,5 +130,22 @@ func TestLiveHomeSizes(t *testing.T) {
 		if n >= bigSkipSize && strings.Contains(p, "/") {
 			t.Logf("big: ~/%s %s", p, human(n))
 		}
+	}
+}
+
+// TestLiveFolderSessions lists this machine's recent chats for a folder the
+// way `roost open --list` does (read-only). ROOST_LIVE_FOLDER picks the folder.
+func TestLiveFolderSessions(t *testing.T) {
+	dir := os.Getenv("ROOST_LIVE_FOLDER")
+	if dir == "" {
+		t.Skip("set ROOST_LIVE_FOLDER")
+	}
+	e := &step.Env{Host: host.Local{}}
+	list, err := FolderSessions(context.Background(), e, dir, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		t.Logf("%s  %s  %q", s.ID, s.Updated.Format("Jan 2 15:04"), s.First)
 	}
 }

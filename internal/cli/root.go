@@ -98,6 +98,7 @@ Roles:
 		newTestCmd(app),
 		newSyncCmd(app),
 		newDoneCmd(app),
+		newOpenCmd(app),
 		newWakeCmd(app),
 		newSleepCmd(app),
 		newVersionCmd(app),
