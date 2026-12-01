@@ -132,7 +132,7 @@ func TestShareIsPausedVersionedAndKeepsExistingIgnores(t *testing.T) {
 		OnHTTP("PUT", st+"/rest/config/folders/roost-projects", "", nil).
 		OnHTTP("PUT", st+"/rest/config/folders/roost-claude-projects", "", nil)
 	peer := Peer{Name: "devbox", DeviceID: boxID, TailscaleIP: "100.64.0.1"}
-	if err := Share(ctx, h, peer, []string{"projects", ".claude/projects"}); err != nil {
+	if err := Share(ctx, h, peer, []string{"projects", ".claude/projects"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	dev, _ := h.Requested("PUT " + st + "/rest/config/devices/" + boxID)
@@ -154,7 +154,7 @@ func TestShareIsPausedVersionedAndKeepsExistingIgnores(t *testing.T) {
 	if got := string(h.Files["/home/dev/.claude/projects/.stignore"]); !strings.Contains(got, "node_modules") {
 		t.Errorf("new .stignore = %q", got)
 	}
-	if err := Share(ctx, h, peer, []string{".ssh"}); err == nil {
+	if err := Share(ctx, h, peer, []string{".ssh"}, nil); err == nil {
 		t.Error("shared a hidden folder")
 	}
 }
@@ -219,21 +219,42 @@ func TestStartSyncNoMeansNothingChanges(t *testing.T) {
 
 func TestChooseSyncFolders(t *testing.T) {
 	t.Parallel()
+	const (
+		find = "find /home/dev -mindepth 1 -maxdepth 1 -not -name .* -printf %y %s %f\\n"
+		du   = "du -b -d 2 --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache /home/dev/Work /home/dev/documents /home/dev/go /home/dev/projects"
+	)
 	h := withSyncthing(hosttest.New()).Dir("/home/dev/.claude/projects").
-		On("find /home/dev -mindepth 1 -maxdepth 1 -type d -not -name .*", "/home/dev/projects\n/home/dev/documents\n/home/dev/My Stuff", nil)
-	e, out := syncEnv(h, nil, "projects, ~/documents\ny\n")
+		On(find, "d 4096 projects\nd 4096 documents\nd 4096 go\nd 4096 Work\nf 704643072 backup.sql.gz\nd 4096 My Stuff", nil).
+		On(du, strings.Join([]string{
+			"47244640256\t/home/dev/Work", "38654705664\t/home/dev/Work/archive", "28991029248\t/home/dev/Work/archive/HetznerV1",
+			"1048576\t/home/dev/Work/notes", "122880\t/home/dev/documents", "4080218931\t/home/dev/go",
+			"47244640256\t/home/dev/projects",
+		}, "\n"), nil)
+	// Accept the suggested folders, leave out 1 (Work/archive), sync Claude history.
+	e, out := syncEnv(h, nil, "\n1\ny\n")
 	if err := chooseSyncFolders(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"projects", "documents", ".claude/projects"}; !slices.Equal(e.Config.Sync, want) {
-		t.Errorf("Sync = %v, want %v", e.Config.Sync, want)
+	if want := []string{"Work", "documents", "projects", ".claude/projects"}; !slices.Equal(e.Config.Sync, want) {
+		t.Errorf("Sync = %v, want %v (go is a tool folder, not suggested)", e.Config.Sync, want)
 	}
-	if !strings.Contains(out.String(), "documents, projects") || strings.Contains(out.String(), "My Stuff") {
-		t.Errorf("listing:\n%s", out)
+	if !slices.Equal(e.Config.SyncSkip, []string{"Work/archive"}) {
+		t.Errorf("SyncSkip = %v", e.Config.SyncSkip)
+	}
+	for _, want := range []string{"44.0 GB", "Go's download cache", "backup.sql.gz", "1) ~/Work/archive", "36.0 GB"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("listing lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out.String(), "My Stuff") {
+		t.Errorf("listed a folder name roost can't sync:\n%s", out)
 	}
 	cfg, err := config.Load(h)
-	if err != nil || !slices.Equal(cfg.Sync, e.Config.Sync) {
+	if err != nil || !slices.Equal(cfg.Sync, e.Config.Sync) || !slices.Equal(cfg.SyncSkip, e.Config.SyncSkip) {
 		t.Errorf("not saved: %+v %v", cfg, err)
+	}
+	if got := ignoreFile("Work", cfg.SyncSkip); !strings.Contains(got, "\n/archive\n") || !strings.Contains(got, "node_modules") {
+		t.Errorf("ignore file = %q", got)
 	}
 
 	yes, _ := syncEnv(withSyncthing(hosttest.New()), nil, "")
@@ -296,5 +317,41 @@ func TestSyncHealthy(t *testing.T) {
 	}
 	if r := SyncHealthy().Check(ctx, func() *step.Env { e, _ := syncEnv(hosttest.New(), []string{}, ""); return e }()); !r.OK {
 		t.Errorf("no folders chosen should pass: %+v", r)
+	}
+}
+
+func TestSyncAutoWake(t *testing.T) {
+	t.Parallel()
+	const svc, tmr = "/home/dev/.config/systemd/user/roost-autowake.service", "/home/dev/.config/systemd/user/roost-autowake.timer"
+	h := withSyncthing(hosttest.New()).File("/home/dev/.local/bin/roost", "bin").
+		On("systemctl --user daemon-reload", "", nil).
+		On("systemctl --user enable --now roost-autowake.timer", "", nil).
+		On("systemctl --user is-active --quiet roost-autowake.timer", "", nil).
+		On("tailscale status --json", `{"BackendState":"Running","Self":{"HostName":"laptop","TailscaleIPs":["100.64.0.2"]},"Peer":{"x":{"HostName":"pi","DNSName":"pi.tail.ts.net."}}}`, nil)
+
+	// Not asked yet: Enter accepts the suggested "pi" found on the tailnet.
+	e, out := syncEnv(h, []string{"projects"}, "\n")
+	if r := SyncAutoWake().Check(ctx, e); r.OK {
+		t.Error("passed before choosing a waker")
+	}
+	if err := SyncAutoWake().Fix(ctx, e); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if e.Config.Waker != "pi" || !strings.Contains(string(h.Files[svc]), "ExecStart=/home/dev/.local/bin/roost sync nudge") || len(h.Files[tmr]) == 0 {
+		t.Errorf("waker=%q service=%q", e.Config.Waker, h.Files[svc])
+	}
+	if r := SyncAutoWake().Check(ctx, e); !r.OK {
+		t.Errorf("after fix: %+v", r)
+	}
+
+	// "none" turns it off and installs nothing.
+	h2 := withSyncthing(hosttest.New()).File("/home/dev/.local/bin/roost", "bin").
+		On("tailscale status --json", `{"BackendState":"Running","Self":{"HostName":"laptop"}}`, nil)
+	e2, _ := syncEnv(h2, []string{"projects"}, "\n") // no pi on the tailnet: default is none
+	if err := SyncAutoWake().Fix(ctx, e2); err != nil || e2.Config.Waker != NoWaker || h2.Exists(svc) {
+		t.Errorf("err=%v waker=%q", err, e2.Config.Waker)
+	}
+	if r := SyncAutoWake().Check(ctx, e2); !r.OK {
+		t.Errorf("none should pass: %+v", r)
 	}
 }

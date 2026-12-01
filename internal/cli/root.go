@@ -97,6 +97,7 @@ Roles:
 		newConfirmCmd(app),
 		newTestCmd(app),
 		newSyncCmd(app),
+		newDoneCmd(app),
 		newWakeCmd(app),
 		newSleepCmd(app),
 		newVersionCmd(app),

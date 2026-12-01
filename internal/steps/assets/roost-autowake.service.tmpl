@@ -1,0 +1,10 @@
+# Managed by roost — regenerate with: roost init
+# Checks once whether this laptop has changes waiting for the box while the box
+# is asleep, and if so asks the waker to wake it (at most every 10 minutes).
+[Unit]
+Description=roost: wake the box when synced changes are waiting
+
+[Service]
+Type=oneshot
+Environment="PATH={{.Path}}"
+ExecStart={{.Roost}} sync nudge

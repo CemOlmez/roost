@@ -56,6 +56,9 @@ func TailscaleConnected() step.Step {
 			if !p.RunSSH {
 				return step.Failf("Tailscale SSH is off")
 			}
+			if want := env.Config.LoginServer; want != "" && strings.TrimRight(p.ControlURL, "/") != strings.TrimRight(want, "/") {
+				return step.Failf(fmt.Sprintf("signed in to %s, not your server %s: run  sudo tailscale logout  (from a local terminal, not over SSH), then roost init", p.ControlURL, want))
+			}
 			return step.Pass()
 		},
 		Fix: func(ctx context.Context, env *step.Env) error {
@@ -66,6 +69,10 @@ func TailscaleConnected() step.Step {
 			}
 			if st, err := tailscale.GetStatus(ctx, env.Host); err == nil && st.Running() {
 				return nil
+			}
+			if s := env.Config.LoginServer; s != "" {
+				env.UI.Hint("Signing in to your own server " + s + ". A link will appear; open it and approve this device there.")
+				return sudo(ctx, env, "tailscale", "up", "--login-server="+s)
 			}
 			env.UI.Hint("A login link will appear. Open it and sign in with the same account as your phone.")
 			env.UI.Hint("No Tailscale account yet? That page creates one for free (sign in with Google, Microsoft, GitHub or Apple).")

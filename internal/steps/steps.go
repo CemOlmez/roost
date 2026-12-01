@@ -58,6 +58,7 @@ func All() []step.Step {
 		BoxMACKnown(),
 		BoxHealthy(),
 		SyncFolders(),
+		SyncAutoWake(),
 		SyncHealthy(),
 	}
 }

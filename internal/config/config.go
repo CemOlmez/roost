@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -43,12 +44,18 @@ type Config struct {
 	Waker string `toml:"waker,omitempty"`
 	// BoxMAC is the box's wired network card address, for Wake-on-LAN (waker).
 	BoxMAC string `toml:"box_mac,omitempty"`
+	// LoginServer is your own Tailscale-compatible coordination server
+	// (Headscale), e.g. https://hs.example.com. Empty = Tailscale's.
+	LoginServer string `toml:"login_server,omitempty"`
 	// RCDir is where Claude Remote Control starts new sessions (box only).
 	RCDir string `toml:"rc_dir,omitempty"`
 	// Sync lists folders, relative to home, a client keeps in sync with its
 	// box ("projects", ".claude/projects"). nil = not chosen yet; empty =
 	// chose none.
 	Sync []string `toml:"sync"`
+	// SyncSkip lists subfolders of synced folders to leave out, relative to
+	// home ("JokerSoftWorkSpace/archive").
+	SyncSkip []string `toml:"sync_skip,omitempty"`
 }
 
 // DefaultBoxName is the suggested tailnet name for a box.
@@ -67,6 +74,16 @@ func NormalizeMAC(s string) string {
 		return ""
 	}
 	return m
+}
+
+// SyncRoot returns the synced folder that contains rel (not rel itself), or "".
+func SyncRoot(sync []string, rel string) string {
+	for _, s := range sync {
+		if strings.HasPrefix(rel, s+"/") {
+			return s
+		}
+	}
+	return ""
 }
 
 // DefaultWakerName is the suggested tailnet name for a waker.
@@ -89,6 +106,12 @@ func (c Config) Validate() error {
 	if c.Waker != "" && !nameRe.MatchString(c.Waker) {
 		return fmt.Errorf("waker %q must be a valid hostname", c.Waker)
 	}
+	if c.LoginServer != "" {
+		u, err := url.Parse(c.LoginServer)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return fmt.Errorf("login_server %q must be an https:// URL like https://hs.example.com", c.LoginServer)
+		}
+	}
 	if c.BoxMAC != "" && !macRe.MatchString(c.BoxMAC) {
 		return fmt.Errorf("box_mac %q must look like aa:bb:cc:dd:ee:ff", c.BoxMAC)
 	}
@@ -100,6 +123,14 @@ func (c Config) Validate() error {
 	for _, s := range c.Sync {
 		if err := SyncPath(s); err != nil {
 			return fmt.Errorf("sync: %w", err)
+		}
+	}
+	for _, s := range c.SyncSkip {
+		if err := SyncPath(s); err != nil {
+			return fmt.Errorf("sync_skip: %w", err)
+		}
+		if SyncRoot(c.Sync, s) == "" {
+			return fmt.Errorf("sync_skip: %q isn't inside a synced folder", s)
 		}
 	}
 	return nil

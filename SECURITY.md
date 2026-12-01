@@ -23,7 +23,7 @@ A roost box has **two** ways in. Protect both:
 
 ## Design guarantees
 
-- No roost server, account or telemetry.
+- No roost server, account or telemetry. If you want no third-party coordination server either, use your own Headscale server (`roost init --login-server`).
 - Nothing listens on the public internet. Shell access goes through Tailscale SSH, and Remote Control connects outbound.
 - roost never sees or stores passwords; sudo and UAC prompts go to the user.
 - The Windows admin step runs a script embedded in the roost binary. It is passed to PowerShell in memory, never from a file another process could swap.

@@ -95,3 +95,30 @@ func TestSyncPath(t *testing.T) {
 		t.Error("config with .gnupg in sync validated")
 	}
 }
+
+func TestSyncSkipMustBeInsideASyncedFolder(t *testing.T) {
+	t.Parallel()
+	ok := Config{Role: RoleClient, Name: "laptop", Sync: []string{"Work"}, SyncSkip: []string{"Work/archive"}}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("valid skip rejected: %v", err)
+	}
+	for _, skip := range []string{"Work", "Other/archive", "Workshop/x", "Work/../etc"} {
+		c := Config{Role: RoleClient, Name: "laptop", Sync: []string{"Work"}, SyncSkip: []string{skip}}
+		if err := c.Validate(); err == nil {
+			t.Errorf("skip %q accepted", skip)
+		}
+	}
+}
+
+func TestLoginServer(t *testing.T) {
+	t.Parallel()
+	for url, ok := range map[string]bool{
+		"https://hs.example.com": true, "https://hs.example.com:8443/": true,
+		"http://hs.example.com": false, "hs.example.com": false, "https://user:pw@hs.example.com": false, "https://": false,
+	} {
+		c := Config{Role: RoleBox, Name: "devbox", LoginServer: url}
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("login_server %q: err=%v, want ok=%v", url, err, ok)
+		}
+	}
+}

@@ -5,7 +5,7 @@ The journal is `NOTES.md`; git owns commit history.
 
 > **▶ Picking this up fresh?** Read `tasks/handoff.md` first.
 
-## As of 2026-11-29
+## As of 2026-12-01
 
 - **Phase:** v0.1.0 released (public, github.com/CemOlmez/roost); not yet validated on real box hardware
 - **Stack:** Go 1.27, cobra, BurntSushi/toml; GoReleaser; GitHub Actions. Linux only (amd64, arm64, armv7).
@@ -15,6 +15,7 @@ The journal is `NOTES.md`; git owns commit history.
 - `roost init` / `doctor` / `status` / `attach` / `rc` / `confirm` / `version`, plus shell completion
 - 13 setup steps (see `internal/steps/README.md`), every one unit-tested with `hosttest.Fake`; a `-tags live` test for the Windows bridge
 - `doctor` and `status` verified on the author's laptop (WSL, client role, and box role via temp config)
+- Auto-wake for sync, `roost done`, folder choice with sizes/skips, `--login-server` (on `main`, in the v0.2.0 changelog; released once tagged): unit-tested; folder measuring verified live on the laptop
 - Waker role + `roost wake` / `sleep` / `test wake` (on `main`, in the v0.2.0 changelog; released once tagged): unit-tested; not yet run with a real Pi
 - Two-way laptop ↔ box sync (on `main`, in the v0.2.0 changelog; released once tagged): unit-tested; merge/conflict/versioning/offline behaviour verified on real Syncthing 1.27 with roost's own code (`-tags live`); not yet run between two real machines
 - Live verification (on `main`, in the v0.2.0 changelog; released once tagged): `remote-control-connected` (box; answers the first-run trust question with consent), `box-reachable` + `box-healthy` (client), `roost test reboot|power-cut`; unit-tested, client checks run live on the laptop

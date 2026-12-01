@@ -4,9 +4,13 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-29
+## [0.2.0] - 2026-12-01
 
 ### Added
+- **Auto-wake for sync:** with a waker, the laptop asks it to wake the box when your changes are waiting and the box is asleep (a user timer checks every minute; at most one wake per 10 minutes). New step `sync-autowake`; `roost init --waker <name>|none`.
+- **`roost done`:** before closing the laptop, it rescans, wakes the box if needed, waits until everything is on it, and says "Safe to close". Otherwise it says what's still only on the laptop.
+- **Better folder choice for sync:** home folders listed with sizes; tool folders (`go`, `Android`, …) marked; loose files in home flagged; big subfolders can be left out (`sync_skip`, written into `.stignore` on both machines).
+- **Your own coordination server:** `roost init --login-server https://…` (Headscale). It's checked against Tailscale's `ControlURL`, and Roost never logs a machine out by itself.
 - **Two-way laptop ↔ box sync** (Syncthing over Tailscale). `roost init` on the laptop asks which folders to sync, plus optionally Claude chat history. It shows the first merge with sizes on both machines and starts after you confirm. Lossless by design: folders start paused with versioning on, every conflict copy is kept, and replaced or deleted files stay in `.stversions/` for 30 days. New steps: `syncthing-running`, `syncthing-private` (tailnet only, no relays or discovery), `sync-folders`, `sync-healthy` (also lists conflict copies). New commands: `roost sync status|pause|resume|off` and `roost init --sync`. Syncthing joins the base packages.
 - `install.ps1`, a Windows starting point (`irm …/install.ps1 | iex` in PowerShell, no admin): checks the Windows build, CPU virtualization and Ethernet; installs WSL (one UAC prompt, resumes after the restart) and Ubuntu when missing; lets you pick which WSL distro roost uses; then installs roost inside it and runs `roost init`, restarting WSL itself when a step asks for it. `ROOST_DRY_RUN=1` explains without changing anything.
 

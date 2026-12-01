@@ -87,8 +87,9 @@ func GetStatus(ctx context.Context, h host.Host) (*Status, error) {
 
 // Prefs is the subset of `tailscale debug prefs` roost uses.
 type Prefs struct {
-	RunSSH   bool   `json:"RunSSH"`
-	Hostname string `json:"Hostname"`
+	RunSSH     bool   `json:"RunSSH"`
+	Hostname   string `json:"Hostname"`
+	ControlURL string `json:"ControlURL"`
 }
 
 // GetPrefs runs `tailscale debug prefs`.

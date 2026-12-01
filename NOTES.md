@@ -6,6 +6,21 @@ true; this says how it got that way.
 
 ---
 
+## 2026-12-01 — Auto-wake, `roost done`, folder choice, own server
+
+**Why:** the author pointed out the real gap. He works on the laptop with the PC asleep, closes the laptop, then wakes the PC from the phone, and the PC would have the *old* copy, because sync needs both machines on at once. He suggested the Pi as a relay holding only changes. Rejected: holding just the changes means writing our own sync engine (deletes, renames, concurrent edits), which is where data gets lost. Chosen instead: the Pi *wakes the PC*, so changes go straight laptop → PC. The full-copy-on-Pi option stays possible later.
+
+**Shipped:**
+- `sync-autowake`: a laptop user timer → `roost sync nudge` once a minute. If a sync folder has items waiting and the box isn't connected, it asks the waker (SSH, `roost wake --no-wait`), rate-limited by `~/.config/roost/last-autowake` (10 min). The waker is chosen once (`pi` suggested when it's on the tailnet) or `none`.
+- `roost done`: `POST /rest/db/scan` per folder, then if not connected wake through the waker, then wait (5 min) until connected and nothing is waiting. Exit 1 with the count if the work is still only on the laptop.
+- Folder choice: one `du -b -d 2` pass (excluding rebuildable folders). **Live on the author's laptop: 26 s for ~75 GB.** Found big subfolders: `JokerSoftWorkSpace/archive` 30.8 GB and `projects/game-ref/ffbe` 27.1 GB. The chosen skips go into `sync_skip` and become anchored lines in `.stignore` on both machines.
+- `login_server` (Headscale): `up --login-server=…` when down. If up on another server, the check explains how to log out, but **never logs out automatically**, because over SSH that would cut the session.
+- Direction recorded: `docs/decisions/26-12-01_network-independence-later.md` (Tailscale now, own server option, a Roost network/app only as a later deliberate project).
+
+**Deferred to backlog (with notes):** `roost tools`, shared settings, the vault (archive ≈ 36 GB → ~8–10 GB compressed; JSON measured at 10×), Linux-PC power parts, phone control panel.
+
+---
+
 ## 2026-11-29 — Waker role (Raspberry Pi) + wake/sleep
 
 **Why:** the author is setting up a Pi to turn the PC on and off from the phone.

@@ -23,6 +23,10 @@ func wakerName(cfg config.Config) string {
 	return config.DefaultWakerName
 }
 
+// hasWaker reports whether the client said it has one (unset counts as the
+// default "pi", so `roost wake` works before init asked).
+func hasWaker(cfg config.Config) bool { return cfg.Waker != steps.NoWaker }
+
 // wakeBox sends the wake signal: directly on the waker, through the waker
 // (over SSH) anywhere else.
 func wakeBox(ctx context.Context, app *App, cfg config.Config) error {
@@ -33,6 +37,9 @@ func wakeBox(ctx context.Context, app *App, cfg config.Config) error {
 		}
 		return steps.SendWake(ctx, app.Host, cfg.BoxMAC)
 	case config.RoleClient:
+		if !hasWaker(cfg) {
+			return errors.New("no waker set up (set one with: roost init --waker pi)")
+		}
 		waker := wakerName(cfg)
 		if _, err := steps.SSHBox(ctx, app.Host, waker, "$HOME/.local/bin/roost wake --no-wait"); err != nil {
 			return fmt.Errorf("couldn't ask %s to wake the box (is %s set up with roost as a waker, and online?): %w", waker, waker, err)

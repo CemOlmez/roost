@@ -206,6 +206,12 @@ func (c *Client) RemoveFolder(ctx context.Context, id string) error {
 	return c.do(ctx, "DELETE", "/rest/config/folders/"+url.PathEscape(id), nil, nil)
 }
 
+// Scan makes Syncthing look for changes in a folder now, instead of waiting
+// for its file watcher (up to ~10 s) or the hourly rescan.
+func (c *Client) Scan(ctx context.Context, folder string) error {
+	return c.do(ctx, "POST", "/rest/db/scan?"+url.Values{"folder": {folder}}.Encode(), nil, nil)
+}
+
 // Connected reports whether the peer is connected right now.
 func (c *Client) Connected(ctx context.Context, deviceID string) (bool, error) {
 	var st struct {

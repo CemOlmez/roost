@@ -203,7 +203,7 @@ type Peer struct {
 // Share sets up this side of a sync pair: the peer, then each folder, paused
 // and with versioning on, plus a .stignore for rebuildable folders (only if
 // the folder has none). Start with Resume once both sides are ready.
-func Share(ctx context.Context, h host.Host, peer Peer, folders []string) error {
+func Share(ctx context.Context, h host.Host, peer Peer, folders, skip []string) error {
 	c, err := syncthing.Open(h)
 	if err != nil {
 		return err
@@ -234,7 +234,7 @@ func Share(ctx context.Context, h host.Host, peer Peer, folders []string) error 
 		}
 		ignore := filepath.Join(path, ".stignore")
 		if !h.Exists(ignore) {
-			if err := h.WriteFile(ignore, []byte(strings.Join(syncthing.Ignores, "\n")+"\n"), 0o644); err != nil {
+			if err := h.WriteFile(ignore, []byte(ignoreFile(rel, skip)), 0o644); err != nil {
 				return err
 			}
 		}
@@ -244,6 +244,18 @@ func Share(ctx context.Context, h host.Host, peer Peer, folders []string) error 
 		}
 	}
 	return nil
+}
+
+// ignoreFile is the .stignore for a folder: the rebuildable folders plus the
+// subfolders the user chose to leave out, anchored to the folder ("/archive").
+func ignoreFile(folder string, skip []string) string {
+	lines := slices.Clone(syncthing.Ignores)
+	for _, s := range skip {
+		if strings.HasPrefix(s, folder+"/") {
+			lines = append(lines, "/"+strings.TrimPrefix(s, folder+"/"))
+		}
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // SetPaused pauses or resumes roost's folders (all of them when ids is empty).
@@ -362,27 +374,86 @@ func SyncFolders() step.Step {
 	}
 }
 
-// chooseSyncFolders asks which folders to sync and saves the answer.
+// toolDirs are home folders that hold installed tools or download caches,
+// not work: each machine installs its own (see `roost tools`, planned).
+var toolDirs = map[string]string{
+	"go": "Go's download cache", "Android": "the Android SDK", "snap": "snap apps",
+	"Library": "app data", "miniconda3": "a Python install", "anaconda3": "a Python install",
+}
+
+// bigSkipSize is the size above which a subfolder is offered for skipping.
+const bigSkipSize = 5 << 30
+
+// homeSizes measures the top-level folders in home and their sub-folders two
+// levels down (without rebuildable folders), in one du pass.
+func homeSizes(ctx context.Context, h host.Host, dirs []string) map[string]int64 {
+	home := h.HomeDir()
+	args := []string{"-b", "-d", "2"}
+	for _, ig := range syncthing.Ignores {
+		if !strings.HasPrefix(ig, "//") && !strings.HasPrefix(ig, "(") {
+			args = append(args, "--exclude="+ig)
+		}
+	}
+	for _, d := range dirs {
+		args = append(args, filepath.Join(home, d))
+	}
+	out, _ := h.Run(ctx, "du", args...) // exits 1 on unreadable files but still prints
+	sizes := map[string]int64{}
+	for _, line := range strings.Split(out, "\n") {
+		size, path, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if n, err := strconv.ParseInt(size, 10, 64); ok && err == nil {
+			sizes[strings.TrimPrefix(path, home+"/")] = n
+		}
+	}
+	return sizes
+}
+
+// chooseSyncFolders shows the home folders with their sizes, asks which to
+// sync and which big sub-folders to leave out, and saves the answer.
 func chooseSyncFolders(ctx context.Context, env *step.Env) error {
-	u := env.UI
+	u, h := env.UI, env.Host
 	if u.Yes {
 		return errors.New("choose the folders to sync: roost init --sync projects,documents (or --sync none)")
 	}
-	home := env.Host.HomeDir()
-	out, _ := env.Host.Run(ctx, "find", home, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-not", "-name", ".*")
-	var dirs []string
+	home := h.HomeDir()
+	out, _ := h.Run(ctx, "find", home, "-mindepth", "1", "-maxdepth", "1", "-not", "-name", ".*", "-printf", `%y %s %f\n`)
+	var dirs, loose []string
 	for _, line := range strings.Split(out, "\n") {
-		if name := filepath.Base(strings.TrimSpace(line)); line != "" && config.SyncPath(name) == nil {
-			dirs = append(dirs, name)
+		f := strings.SplitN(strings.TrimSpace(line), " ", 3)
+		if len(f) < 3 {
+			continue
+		}
+		switch {
+		case f[0] == "d" && config.SyncPath(f[2]) == nil:
+			dirs = append(dirs, f[2])
+		case f[0] == "f":
+			loose = append(loose, f[2])
 		}
 	}
 	slices.Sort(dirs)
+	slices.Sort(loose)
+
 	u.Println("  Which folders should be the same on this laptop and " + BoxName(env.Config) + "?")
-	u.Hint("Your folders: " + strings.Join(dirs, ", "))
+	u.Hint("Measuring your folders (big ones take a minute)...")
+	sizes := homeSizes(ctx, h, dirs)
+	var work []string
+	for _, d := range dirs {
+		note := ""
+		if why, ok := toolDirs[d]; ok {
+			note = "  (" + why + ": each machine installs its own; not recommended)"
+		} else {
+			work = append(work, d)
+		}
+		u.Printf("      %-24s %10s%s\n", d, human(sizes[d]), note)
+	}
+	if len(loose) > 0 {
+		u.Hint("Files directly in your home folder aren't synced, only folders: " + strings.Join(loose, ", "))
+		u.Hint("To sync them, move them into a folder, e.g.  mv ~/" + loose[0] + " ~/documents/")
+	}
 	u.Hint("Nothing is deleted or overwritten without a copy; you'll see exactly what happens before it starts.")
 	def := "none"
-	if slices.Contains(dirs, "projects") {
-		def = "projects"
+	if len(work) > 0 {
+		def = strings.Join(work, ",")
 	}
 	ans := u.Ask("Folders, separated by commas (or none)?", def)
 	chosen := []string{}
@@ -399,11 +470,37 @@ func chooseSyncFolders(ctx context.Context, env *step.Env) error {
 			chosen = append(chosen, f)
 		}
 	}
-	if len(chosen) > 0 && env.Host.Exists(filepath.Join(home, config.ClaudeHistory)) &&
+
+	// Offer to leave out big sub-folders (old archives, datasets).
+	var big []string
+	for p, n := range sizes {
+		if n >= bigSkipSize && config.SyncRoot(chosen, p) != "" && config.SyncPath(p) == nil {
+			big = append(big, p)
+		}
+	}
+	slices.SortFunc(big, func(a, b string) int { return int((sizes[b] - sizes[a]) >> 20) })
+	if len(big) > 8 {
+		big = big[:8]
+	}
+	skip := []string{}
+	if len(big) > 0 {
+		u.Println("  Big folders inside those. Leave any out of sync? (They stay where they are.)")
+		for i, p := range big {
+			u.Printf("      %d) ~/%-38s %10s\n", i+1, p, human(sizes[p]))
+		}
+		ans := u.Ask("Numbers to leave out, separated by commas (or none)?", "none")
+		for _, f := range strings.Split(ans, ",") {
+			if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n >= 1 && n <= len(big) && !slices.Contains(skip, big[n-1]) {
+				skip = append(skip, big[n-1])
+			}
+		}
+	}
+
+	if len(chosen) > 0 && h.Exists(filepath.Join(home, config.ClaudeHistory)) &&
 		u.Confirm("Also sync your Claude chat history, so you can resume chats on either machine?", true) {
 		chosen = append(chosen, config.ClaudeHistory)
 	}
-	env.Config.Sync = chosen
+	env.Config.Sync, env.Config.SyncSkip = chosen, skip
 	return config.Save(env.Host, env.Config)
 }
 
@@ -456,11 +553,14 @@ func startSync(ctx context.Context, env *step.Env) error {
 	for _, f := range folders {
 		join = append(join, "--folder", f)
 	}
+	for _, s := range env.Config.SyncSkip {
+		join = append(join, "--skip", s)
+	}
 	if _, err := SSHBox(ctx, h, box, strings.Join(join, " ")); err != nil {
 		return fmt.Errorf("setting up %s's side: %w", box, err)
 	}
 	peer := Peer{Name: box, DeviceID: remote.DeviceID, TailscaleIP: remote.TailscaleIP}
-	if err := Share(ctx, h, peer, folders); err != nil {
+	if err := Share(ctx, h, peer, folders, env.Config.SyncSkip); err != nil {
 		return err
 	}
 	if _, err := SSHBox(ctx, h, box, remoteRoost+" sync resume"); err != nil {
@@ -545,6 +645,20 @@ func GetSyncState(ctx context.Context, env *step.Env) (SyncState, error) {
 	}
 	st.Conflicts = findConflicts(ctx, env.Host, env.Config.Sync)
 	return st, nil
+}
+
+// ScanNow makes Syncthing pick up the latest changes in the synced folders.
+func ScanNow(ctx context.Context, env *step.Env) error {
+	c, err := syncthing.Open(env.Host)
+	if err != nil {
+		return err
+	}
+	for _, rel := range env.Config.Sync {
+		if err := c.Scan(ctx, syncthing.FolderID(rel)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // findConflicts lists up to 5 conflict copies in the synced folders.

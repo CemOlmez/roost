@@ -360,3 +360,81 @@ func TestStatusReportsWakeMAC(t *testing.T) {
 		t.Errorf("code=%d out=%s", code, out)
 	}
 }
+
+const (
+	stAPI       = "http://127.0.0.1:8384"
+	viaPiNoWait = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@pi $HOME/.local/bin/roost wake --no-wait"
+)
+
+// syncingClient is a client syncing ~/projects with devbox. connected and
+// waiting script what Syncthing reports on successive checks.
+func syncingClient(t *testing.T, waker string, connected []bool, waiting []int) *hosttest.Fake {
+	t.Helper()
+	h := healthyClient().
+		OnHTTP("GET", stAPI+"/rest/system/status", `{"myID":"LAPTOP"}`, nil).
+		OnHTTP("GET", stAPI+"/rest/config/folders", `[{"id":"roost-projects","devices":[{"deviceID":"LAPTOP"},{"deviceID":"BOX"}]}]`, nil).
+		OnHTTP("GET", stAPI+"/rest/db/status?folder=roost-projects", `{"state":"idle"}`, nil).
+		OnHTTP("POST", stAPI+"/rest/db/scan?folder=roost-projects", "", nil).
+		On("find /home/dev/projects ( -name node_modules -o -name .stversions ) -prune -o -name *.sync-conflict-* -print", "", nil).
+		On(viaPiNoWait, "sent", nil)
+	var conns, needs []hosttest.Result
+	for _, c := range connected {
+		conns = append(conns, hosttest.Result{Out: fmt.Sprintf(`{"connections":{"BOX":{"connected":%v}}}`, c)})
+	}
+	for _, n := range waiting {
+		needs = append(needs, hosttest.Result{Out: fmt.Sprintf(`{"needItems":%d}`, n)})
+	}
+	h.OnHTTPSeq("GET", stAPI+"/rest/system/connections", conns...)
+	h.OnHTTPSeq("GET", stAPI+"/rest/db/completion?device=BOX&folder=roost-projects", needs...)
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Waker: waker, Sync: []string{"projects"}}); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestDoneWhenAlreadyInSync(t *testing.T) {
+	t.Parallel()
+	h := syncingClient(t, "pi", []bool{true}, []int{0})
+	out, code := run(t, h, "", "done")
+	if code != 0 || !strings.Contains(out, "Safe to close") || h.Ran(viaPiNoWait) {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestDoneWakesBoxThenWaits(t *testing.T) {
+	t.Parallel()
+	h := syncingClient(t, "pi", []bool{false, false, true}, []int{3, 3, 3, 0})
+	out, code := run(t, h, "", "done")
+	if code != 0 || !h.Ran(viaPiNoWait) || !strings.Contains(out, "waking it through pi") || !strings.Contains(out, "Safe to close") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestDoneWithoutWakerWarns(t *testing.T) {
+	t.Parallel()
+	h := syncingClient(t, "none", []bool{false}, []int{4})
+	out, code := run(t, h, "", "done")
+	if code != 1 || !strings.Contains(out, "4 changes are only on this laptop") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+func TestNudgeWakesOnlyWhenNeededAndNotTooOften(t *testing.T) {
+	t.Parallel()
+	inSync := syncingClient(t, "pi", []bool{true}, []int{0})
+	if _, code := run(t, inSync, "", "sync", "nudge"); code != 0 || inSync.Ran(viaPiNoWait) {
+		t.Error("woke the box with nothing waiting")
+	}
+	waiting := syncingClient(t, "pi", []bool{false}, []int{2})
+	if out, code := run(t, waiting, "", "sync", "nudge"); code != 0 || !strings.Contains(out, "asked pi to wake devbox") {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+	waiting.Calls = nil
+	if _, code := run(t, waiting, "", "sync", "nudge"); code != 0 || waiting.Ran(viaPiNoWait) {
+		t.Error("asked again within 10 minutes")
+	}
+	noWaker := syncingClient(t, "none", []bool{false}, []int{2})
+	if _, code := run(t, noWaker, "", "sync", "nudge"); code != 0 || noWaker.Ran(viaPiNoWait) {
+		t.Error("tried to wake without a waker")
+	}
+}

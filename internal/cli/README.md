@@ -8,7 +8,7 @@ See the inventory row in `internal/README.md` for the public API.
 - **`setup.go`**: `init`, `doctor`, `confirm` and the summary output.
 - **`ops.go`**: `status`, `attach`, `rc`, `version`.
 - **`power.go`**: `wake` (directly on the waker, or through it over SSH) and `sleep [--off]`.
-- **`sync.go`**: `sync status|pause|resume|off`, plus hidden `sync id` / `sync join` that the laptop runs on the box over SSH while pairing.
+- **`sync.go`**: `done` (safe to close?), `sync status|pause|resume|off`, hidden `sync nudge` (run by the autowake timer, at most one wake per 10 min), plus hidden `sync id` / `sync join` that the laptop runs on the box over SSH while pairing.
 - **`test.go`**: `test reboot` / `power-cut` / `wake` / `wake-from-off` (take the box down, watch it come back) and the `watcher` polling helper. `App.Now`/`App.Sleep` make it testable without waiting.
 - **`cli_test.go`**: end-to-end command tests against `hosttest.Fake`.
 

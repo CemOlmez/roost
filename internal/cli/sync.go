@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,7 +29,7 @@ and anything sync replaces or deletes stays in .stversions/ for 30 days.
 Choose folders with: roost init (or roost init --sync projects,documents).`,
 	}
 	cmd.AddCommand(newSyncStatusCmd(app), newSyncPauseCmd(app, true), newSyncPauseCmd(app, false),
-		newSyncOffCmd(app), newSyncIDCmd(app), newSyncJoinCmd(app))
+		newSyncOffCmd(app), newSyncIDCmd(app), newSyncJoinCmd(app), newSyncNudgeCmd(app))
 	return cmd
 }
 
@@ -153,8 +156,8 @@ func newSyncIDCmd(app *App) *cobra.Command {
 // on the box over SSH, then `roost sync resume`.
 func newSyncJoinCmd(app *App) *cobra.Command {
 	var (
-		peer    steps.Peer
-		folders []string
+		peer          steps.Peer
+		folders, skip []string
 	)
 	cmd := &cobra.Command{
 		Use:    "join",
@@ -168,7 +171,12 @@ func newSyncJoinCmd(app *App) *cobra.Command {
 			if strings.ContainsAny(peer.Name+peer.DeviceID+peer.TailscaleIP, " \t\n/") {
 				return errors.New("invalid peer details")
 			}
-			if err := steps.Share(cmd.Context(), app.Host, peer, folders); err != nil {
+			for _, s := range append(slices.Clone(folders), skip...) {
+				if err := config.SyncPath(s); err != nil {
+					return err
+				}
+			}
+			if err := steps.Share(cmd.Context(), app.Host, peer, folders, skip); err != nil {
 				return err
 			}
 			ui.New(app.Out, app.In).OK(fmt.Sprintf("sharing %d folders with %s (paused until resumed)", len(folders), peer.Name))
@@ -179,5 +187,122 @@ func newSyncJoinCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&peer.DeviceID, "peer-id", "", "the peer's Syncthing device ID")
 	cmd.Flags().StringVar(&peer.TailscaleIP, "peer-ip", "", "the peer's Tailscale IP")
 	cmd.Flags().StringSliceVar(&folders, "folder", nil, "home-relative folder to share (repeatable)")
+	cmd.Flags().StringSliceVar(&skip, "skip", nil, "home-relative subfolder to leave out (repeatable)")
 	return cmd
+}
+
+// autowakeEvery limits how often `sync nudge` asks the waker.
+const autowakeEvery = 10 * time.Minute
+
+func autowakeStamp(app *App) string { return filepath.Join(config.Dir(app.Host), "last-autowake") }
+
+// newSyncNudgeCmd is what the laptop's roost-autowake timer runs every
+// minute: if changes are waiting for a sleeping box, ask the waker to wake it.
+func newSyncNudgeCmd(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:    "nudge",
+		Short:  "Wake the box if synced changes are waiting for it (run by the autowake timer)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			cfg, ok, err := loadConfig(app)
+			if err != nil || !ok || cfg.Role != config.RoleClient || len(cfg.Sync) == 0 || !hasWaker(cfg) {
+				return err
+			}
+			st, err := steps.GetSyncState(ctx, newEnv(app, cfg, ui.New(app.Out, app.In)))
+			if err != nil || st.Connected || st.Waiting == 0 {
+				return err
+			}
+			now := app.watcher().now()
+			if b, err := app.Host.ReadFile(autowakeStamp(app)); err == nil {
+				if last, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b))); err == nil && now.Sub(last) < autowakeEvery {
+					return nil
+				}
+			}
+			if err := app.Host.WriteFile(autowakeStamp(app), []byte(now.Format(time.RFC3339)+"\n"), 0o600); err != nil {
+				return err
+			}
+			if err := wakeBox(ctx, app, cfg); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(app.Out, "%d changes waiting; asked %s to wake %s\n", st.Waiting, wakerName(cfg), steps.BoxName(cfg))
+			return nil
+		},
+	}
+}
+
+// doneWait limits how long `roost done` waits for the box and for the sync.
+var doneWait = 5 * time.Minute
+
+func newDoneCmd(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:   "done",
+		Short: "Before closing the laptop: make sure your latest work has reached the box",
+		Long: `Picks up your latest changes right away, wakes the box if it's asleep (through
+your waker), and waits until everything has reached it. Then it says it's safe
+to close the laptop. If the box can't be reached, it tells you which changes are
+still only on this laptop.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			cfg, ok, err := loadConfig(app)
+			if err != nil {
+				return err
+			}
+			u := ui.New(app.Out, app.In)
+			if !ok || cfg.Role != config.RoleClient || len(cfg.Sync) == 0 {
+				u.Println("Nothing to wait for: this machine doesn't sync folders with a box.")
+				return nil
+			}
+			env := newEnv(app, cfg, u)
+			box := steps.BoxName(cfg)
+			if err := steps.ScanNow(ctx, env); err != nil {
+				return err
+			}
+			w := app.watcher()
+			var st steps.SyncState
+			check := func() bool {
+				s, err := steps.GetSyncState(ctx, env)
+				if err != nil {
+					return false
+				}
+				st = s
+				return s.Connected && s.Waiting == 0
+			}
+			// Give the fresh scan a moment to be counted.
+			_ = w.sleep(ctx, 2*time.Second)
+			if check() {
+				u.OK("everything is on " + box + ". Safe to close.")
+				return reportConflicts(u, st)
+			}
+			if !st.Connected {
+				if !hasWaker(cfg) {
+					u.Fail(fmt.Sprintf("%s is offline and there's no waker: %d changes are only on this laptop.", box, st.Waiting))
+					return errUnhealthy
+				}
+				u.Println("  " + box + " is asleep; waking it through " + wakerName(cfg) + "...")
+				if err := wakeBox(ctx, app, cfg); err != nil {
+					u.Fail(err.Error())
+					u.Fail(fmt.Sprintf("%d changes are only on this laptop. Keep it open, or try again later.", st.Waiting))
+					return errUnhealthy
+				}
+			} else {
+				u.Println(fmt.Sprintf("  sending %d changes to %s...", st.Waiting, box))
+			}
+			if !w.until(ctx, doneWait, check) {
+				u.Fail(fmt.Sprintf("after %s, %d changes still haven't reached %s. They're safe on this laptop and will sync when both are on.", doneWait, st.Waiting, box))
+				return errUnhealthy
+			}
+			u.OK("everything is on " + box + ". Safe to close.")
+			return reportConflicts(u, st)
+		},
+	}
+}
+
+func reportConflicts(u *ui.UI, st steps.SyncState) error {
+	for _, c := range st.Conflicts {
+		u.Warn("conflict copy to review later: ~/" + c)
+	}
+	return nil
 }

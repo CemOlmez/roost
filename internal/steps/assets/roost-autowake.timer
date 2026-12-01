@@ -1,0 +1,10 @@
+# Managed by roost — regenerate with: roost init
+[Unit]
+Description=roost: check every minute whether the box needs waking for sync
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

@@ -45,10 +45,10 @@ func TestLiveSyncMergeNeverLoses(t *testing.T) {
 	idb, _ := cb.MyID(ctx)
 
 	// The same order roost init uses: box side (paused), laptop side (paused), resume both.
-	if err := Share(ctx, hb, Peer{Name: "laptop", DeviceID: ida, TailscaleIP: "127.0.0.1", Port: 22101}, []string{"work"}); err != nil {
+	if err := Share(ctx, hb, Peer{Name: "laptop", DeviceID: ida, TailscaleIP: "127.0.0.1", Port: 22101}, []string{"work"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := Share(ctx, ha, Peer{Name: "devbox", DeviceID: idb, TailscaleIP: "127.0.0.1", Port: 22102}, []string{"work"}); err != nil {
+	if err := Share(ctx, ha, Peer{Name: "devbox", DeviceID: idb, TailscaleIP: "127.0.0.1", Port: 22102}, []string{"work"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range []host.Host{hb, ha} {
@@ -102,5 +102,32 @@ func TestLiveWakeMAC(t *testing.T) {
 	t.Logf("WakeMAC = %q, err = %v", mac, err)
 	if mac == "" && err == nil {
 		t.Error("neither a MAC nor an error")
+	}
+}
+
+// TestLiveHomeSizes measures this machine's home folders the way the sync
+// question does (read-only; prints the top-level sizes and big sub-folders).
+func TestLiveHomeSizes(t *testing.T) {
+	h := host.Local{}
+	entries, err := os.ReadDir(h.HomeDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			dirs = append(dirs, e.Name())
+		}
+	}
+	start := time.Now()
+	sizes := homeSizes(context.Background(), h, dirs)
+	t.Logf("measured in %s", time.Since(start).Round(time.Second))
+	for _, d := range dirs {
+		t.Logf("%-22s %10s", d, human(sizes[d]))
+	}
+	for p, n := range sizes {
+		if n >= bigSkipSize && strings.Contains(p, "/") {
+			t.Logf("big: ~/%s %s", p, human(n))
+		}
 	}
 }

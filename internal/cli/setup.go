@@ -46,6 +46,9 @@ func newInitCmd(app *App) *cobra.Command {
 			if flags.Box != "" {
 				cfg.Box = flags.Box
 			}
+			if flags.LoginServer != "" {
+				cfg.LoginServer = flags.LoginServer
+			}
 			if flags.Waker != "" {
 				cfg.Waker = flags.Waker
 			}
@@ -96,7 +99,8 @@ func newInitCmd(app *App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&role, "role", "", "box, client or waker")
-	cmd.Flags().StringVar(&flags.Waker, "waker", "", "client: the name of your waker (default: pi)")
+	cmd.Flags().StringVar(&flags.Waker, "waker", "", "client: the name of your waker (default: pi), or none")
+	cmd.Flags().StringVar(&flags.LoginServer, "login-server", "", "use your own Tailscale-compatible server (Headscale), e.g. https://hs.example.com")
 	cmd.Flags().StringVar(&flags.Name, "name", "", "this machine's name on the tailnet")
 	cmd.Flags().StringVar(&flags.Box, "box", "", "client: the name of the box to connect to")
 	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: home)")

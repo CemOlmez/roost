@@ -143,7 +143,9 @@ Each test waits for the box to go offline, come back on the network, log in to W
 
 ## Keep your laptop and box in sync
 
-Work on either machine. On the laptop, `roost init` asks which home folders to keep the same on both (for example `projects`) and whether to include your Claude chat history, so `claude --resume` works anywhere. [Syncthing](https://syncthing.net) then keeps them in sync directly over your private network. When one machine is off, its changes wait and sync as soon as it's back.
+Work on either machine. On the laptop, `roost init` lists your home folders with their sizes. Installed-tool folders like `go/` and `Android/` are marked as not recommended, and loose files directly in your home folder are flagged, because only folders sync. You choose which folders to keep the same on both machines. If they contain big subfolders (an old `archive/`, a 27 GB reference library), you can leave those out. It also asks whether to include your Claude chat history, so `claude --resume` works anywhere. [Syncthing](https://syncthing.net) then keeps everything in sync directly over your private network. When one machine is off, its changes wait and sync as soon as it's back.
+
+**With a waker (a Pi), the box doesn't have to be awake first.** When you work on the laptop while the box sleeps, the laptop asks the Pi to wake it (checking once a minute, at most every 10 minutes), and your changes go straight to it. **Before closing the laptop, run `roost done`.** It picks up your latest changes, wakes the box if needed, waits until everything has arrived, and says *"Safe to close"*. Or it tells you exactly what's still only on the laptop.
 
 **Nothing is lost:**
 - **The first sync is a merge.** A file on only one side is copied to the other. A file that differs keeps both versions: the newer edit, plus the other as `name.sync-conflict-<date>.ext`. You see the sizes on both machines and confirm before it starts.
@@ -155,6 +157,10 @@ Work on either machine. On the laptop, `roost init` asks which home folders to k
 - Don't run git commands in the *same repo on both machines at the same moment*. One after the other is fine.
 - The laptop syncs while Ubuntu is open on it.
 - `roost sync status` shows what's waiting. `roost sync pause` / `resume` / `off` (`off` never deletes files).
+
+## Your own network server (optional)
+
+By default your devices meet through Tailscale's free servers (your data still goes device to device). To use **your own** server instead, run [Headscale](https://headscale.net), the open-source replacement, on a small cloud server. Then set up every machine with `roost init --login-server https://your-server` (the same on each). On your phone, the Tailscale app has a setting to use an alternate server. Roost never logs a machine out by itself. To move a machine that's already connected, run `sudo tailscale logout` in a local terminal (not over SSH), then `roost init`.
 
 ## Commands
 
@@ -171,8 +177,11 @@ Work on either machine. On the laptop, `roost init` asks which home folders to k
 | `roost wake` | Turn the box on, through your waker (on the waker, or from the laptop; from the phone: Termius → `pi` → `roost wake`) |
 | `roost sleep` / `roost sleep --off` | Put the box to sleep (programs stay open) or shut it down |
 | `roost test wake` / `wake-from-off` | From the laptop: sleep or shut down the box, wake it through the waker, watch it come back |
+| `roost done` | Before closing the laptop: wake the box if needed, wait until your latest work is on it, then "Safe to close" |
 | `roost sync status` / `pause` / `resume` / `off` | Laptop ↔ box sync: what's waiting, conflicts; `off` stops syncing and keeps every file |
 | `roost init --sync projects,documents` | Choose the synced folders without the question (`--sync none` for none) |
+| `roost init --waker pi` / `--waker none` | Which device wakes the box when your changes are waiting |
+| `roost init --login-server https://…` | Use your own Tailscale-compatible server (Headscale) instead of Tailscale's |
 
 ## Update and uninstall
 
@@ -203,6 +212,7 @@ Nothing is hidden, and every change can be undone.
 | Ubuntu (box) | answers Remote Control's one-time "Trust <folder>?" question, if you say yes; Claude Code remembers it in `~/.claude.json` | remove the folder from `projects` in `~/.claude.json` |
 | Ubuntu (laptop) | the first SSH check adds the box's host key to `~/.ssh/known_hosts` | `ssh-keygen -R <box>` |
 | Ubuntu (both) | installs Syncthing (apt); runs it as your user service, listening only on your Tailscale IP, with relays, discovery and usage reports off | `roost sync off`, `systemctl --user disable --now syncthing`, `sudo apt remove syncthing` |
+| Ubuntu (laptop, with a waker) | user timer `~/.config/systemd/user/roost-autowake.{service,timer}` (runs `roost sync nudge` every minute) | `systemctl --user disable --now roost-autowake.timer`, delete both files |
 | Synced folders | `.stignore` (only if the folder had none), `.stfolder/` marker, `.stversions/` (30-day copies of replaced or deleted files) | delete them after `roost sync off` |
 | Pi (waker) | installs `wakeonlan` (apt); stores the box's network card address in `~/.config/roost/config.toml` | `sudo apt remove wakeonlan` |
 | Roost | `~/.config/roost/` | delete it |

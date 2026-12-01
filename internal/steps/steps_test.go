@@ -584,3 +584,32 @@ func TestBoxHealthy(t *testing.T) {
 		}
 	}
 }
+
+func TestTailscaleOwnServer(t *testing.T) {
+	t.Parallel()
+	// Down: sign in to the user's own server.
+	stopped := hosttest.New().On("tailscale status --json", `{"BackendState":"Stopped","Self":{}}`, nil).
+		On("sudo tailscale set --ssh --hostname=devbox", "", nil).
+		On("sudo tailscale up --login-server=https://hs.example.com", "", nil)
+	e := env(stopped, config.RoleBox)
+	e.Config.LoginServer = "https://hs.example.com"
+	if err := TailscaleConnected().Fix(ctx, e); err != nil || !stopped.Ran("sudo tailscale up --login-server=https://hs.example.com") {
+		t.Errorf("Fix: %v (calls %v)", err, stopped.Calls)
+	}
+
+	// Up, but on Tailscale's servers: say how to switch, never log out by itself.
+	wrong := hosttest.New().On("tailscale status --json", runningStatus, nil).
+		On("tailscale debug prefs", `{"RunSSH":true,"ControlURL":"https://controlplane.tailscale.com"}`, nil)
+	we := env(wrong, config.RoleBox)
+	we.Config.LoginServer = "https://hs.example.com/"
+	if r := TailscaleConnected().Check(ctx, we); r.OK || !strings.Contains(r.Detail, "tailscale logout") {
+		t.Errorf("Check = %+v", r)
+	}
+	right := hosttest.New().On("tailscale status --json", runningStatus, nil).
+		On("tailscale debug prefs", `{"RunSSH":true,"ControlURL":"https://hs.example.com"}`, nil)
+	re := env(right, config.RoleBox)
+	re.Config.LoginServer = "https://hs.example.com/"
+	if r := TailscaleConnected().Check(ctx, re); !r.OK {
+		t.Errorf("own server: %+v", r)
+	}
+}
