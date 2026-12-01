@@ -16,6 +16,8 @@ true; this says how it got that way.
 - Once connected, the screen shows `/remote-control is active`.
 - `~/.claude/projects/<path with non-alphanumerics → ->/` holds `<id>.jsonl` plus `sessions-index.json` (`sessionId`, `summary`, `firstPrompt`, `isSidechain`). Some logs contain no user message at all; those are skipped.
 
+**Archive compression (author's laptop, same day):** `tar | pigz -6` (22 cores) on `JokerSoftWorkSpace/archive`: 36 GB → **8.52 GB** in 432 s. `pigz -t` OK. The file list matches the originals exactly: 539,578 files + 59 symlinks, 0 differences. The original is untouched; the copy is in `~/archives/` (not synced unless chosen). Inputs for the vault design.
+
 **Shipped:** `rc-navigator` (embedded CLAUDE.md; Remote Control's default dir moves from `$HOME` to `~/.local/share/roost/navigator`, which also resolves the old "don't start sessions in $HOME next to ~/.ssh" backlog item). `roost open` runs `tmux -L roost-rc new-window -d … claude --remote-control <name> [--continue|--resume]`, then polls the pane. On the trust screen *without* `--trust` it kills the window and exits 1 with a message; the navigator then asks the user. Listing uses the index first, the log second. Live: `--list` on `~/projects` shows real chats, newest first.
 
 ---

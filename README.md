@@ -183,6 +183,13 @@ Work on either machine. On the laptop, `roost init` lists your home folders with
 - **From then on**, anything sync replaces or deletes stays in that folder's `.stversions/` for 30 days.
 - **Never synced:** rebuildable folders (`node_modules`, `.next`, `.venv`, `__pycache__` and similar; edit `.stignore` in the folder to change that) and hidden folders such as `~/.ssh`.
 
+**Big, old folders (archives, datasets):** don't sync them live. Leave them out when `roost init` offers, and keep a compressed copy in a synced folder instead. Text-heavy data (JSON, SQL, logs) shrinks a lot; a 36 GB archive of mostly JSON compressed to about a quarter. For example:
+```bash
+mkdir -p ~/archives && tar -C ~/JokerSoftWorkSpace -cf - archive | pigz > ~/archives/archive-$(date +%F).tar.gz
+pigz -t ~/archives/archive-*.tar.gz     # verify before you ever delete the original
+```
+A built-in, encrypted version of this (the vault, to the Pi's SSD or a cloud bucket) is on the roadmap.
+
 **Good to know:**
 - If you edit the *same file* on both machines while they can't see each other, you get a conflict copy. `roost doctor` lists them until you've picked a version and deleted the copy.
 - Don't run git commands in the *same repo on both machines at the same moment*. One after the other is fine.
