@@ -522,6 +522,11 @@ func startSync(ctx context.Context, env *step.Env) error {
 	u, h, box := env.UI, env.Host, BoxName(env.Config)
 	folders := env.Config.Sync
 
+	if !PingBox(ctx, h, box) {
+		// Setting up the laptop before the box is fine: the choice is saved.
+		return fmt.Errorf("your folders are chosen and saved, but %s isn't reachable yet (not set up, or off). "+
+			"Sync starts when you run roost init here again once %s is ready", box, box)
+	}
 	u.Hint("Measuring the folders on both machines (big folders take a minute)...")
 	remote, err := boxIdentity(ctx, h, box, folders)
 	if err != nil {

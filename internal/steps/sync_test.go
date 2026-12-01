@@ -3,6 +3,7 @@ package steps
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -168,6 +169,7 @@ const (
 
 func pairingHost() *hosttest.Fake {
 	return withSyncthing(hosttest.New()).Dir("/home/dev/projects").
+		On(pingDevbox, "pong", nil).
 		On(sshID, boxIdentityJSON, nil).
 		On("du -sb --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache /home/dev/projects", "2147483648\t/home/dev/projects", nil).
 		On(sshJoin, "ok", nil).
@@ -353,5 +355,18 @@ func TestSyncAutoWake(t *testing.T) {
 	}
 	if r := SyncAutoWake().Check(ctx, e2); !r.OK {
 		t.Errorf("none should pass: %+v", r)
+	}
+}
+
+func TestStartSyncBeforeTheBoxExists(t *testing.T) {
+	t.Parallel()
+	h := pairingHost().On(pingDevbox, "", errors.New("no such host"))
+	e, _ := syncEnv(h, []string{"projects"}, "y\n")
+	err := SyncFolders().Fix(ctx, e)
+	if err == nil || !strings.Contains(err.Error(), "chosen and saved") {
+		t.Errorf("err = %v", err)
+	}
+	if slices.Contains(h.Calls, sshJoin) || len(h.Requests) > 0 {
+		t.Errorf("touched something although the box isn't there: %v %v", h.Calls, h.Requests)
 	}
 }

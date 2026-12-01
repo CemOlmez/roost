@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/CemOlmez/roost/main/install.sh | sh
 
 One command installs it, `roost init` sets the machine up, and `roost doctor` checks it any time.
 
-> **Status: v0.1, early.** Setting up a box and a client works. Syncing between machines, an encrypted off-site vault and waking the PC from your phone are on the [roadmap](#roadmap). If something breaks on your machine, please [open an issue](https://github.com/CemOlmez/roost/issues).
+> **Status: v0.2, early.** It's tested in code and on its author's laptop, and the first full run on real home hardware (PC + Pi) is happening now. If something breaks on your machine, please [open an issue](https://github.com/CemOlmez/roost/issues) with `roost doctor --json`.
 
 ---
 
@@ -30,54 +30,73 @@ One command installs it, `roost init` sets the machine up, and `roost doctor` ch
 
 Roost is a **small program (one file, written in Go) that you install on your own machines**. It is not a cloud service: there's no Roost account and no Roost server, and your code never passes through anything we run.
 
-It sets up and keeps healthy the tools that make an always-on dev box work: **Tailscale** (private network), **tmux** (terminals that survive disconnects), **Claude Code Remote Control** (your phone drives the terminal), **systemd** (starts everything on boot), and on Windows the power, startup and wake-on-LAN settings.
+**The problem it solves:** your Claude sessions and terminals live on your laptop, so they stop when you close the lid. Turning a home PC into an always-on machine you can reach from anywhere takes about 20 fiddly steps across Linux, Windows, the BIOS and your network. Roost does them for you, checks them, and proves they work.
 
 ```
- 📱 Phone ── Claude app (Remote Control) ─┐
- 📱 Phone ── Termius (SSH) ───────────────┤      private network (Tailscale)
- 💻 Laptop ── VS Code / roost attach ─────┴─────────────►  🖥️ BOX  (home PC / VPS / Pi)
-                                                            • your code and terminals live here
-                                                            • Claude Remote Control runs 24/7
-                                                            • back by itself after reboots and power cuts
+                         your private network (Tailscale)
+ 📱 Phone ── Claude app ───────────┐
+ 📱 Phone ── Termius ──────────────┤
+ 💻 Laptop ── roost attach / sync ─┼──────────►  🖥️ BOX "devbox" (home PC, VPS…)
+                                   │              • Claude Remote Control, 24/7
+ 🍓 Pi "pi" (optional, always on) ─┘              • your terminals (tmux)
+      └── wakes the box when needed               • back by itself after reboots and power cuts
 ```
-
-Your work lives on **one machine, the box**. Your laptop and phone are windows into it, so there is nothing to sync: close the laptop and the box keeps going.
 
 | Role | What it is | What `roost init` sets up |
 |---|---|---|
-| **box** | The machine that runs your work 24/7 | Tailscale + SSH, Claude Code, Remote Control as a background service, and on Windows: WSL starts at logon, no sleep, Fast Startup off, wake-on-LAN |
-| **client** | A laptop you connect from | Tailscale + SSH, Claude Code, `roost attach` to jump into the box's terminal, two-way folder sync with the box |
-| **waker** | A small always-on device at home, e.g. a Raspberry Pi (optional) | Tailscale + SSH, the Wake-on-LAN tool, the box's network card address, so `roost wake` can turn the box on from anywhere |
+| **box** | The machine that runs your work 24/7 | Tailscale + SSH, Claude Code, Remote Control as a background service with a **navigator** that opens your projects, Syncthing; on Windows: WSL starts at logon, no sleep, Fast Startup off, wake-on-LAN |
+| **client** | Your laptop | Tailscale + SSH, Claude Code, `roost attach` into the box's terminal, **two-way folder sync** with the box, auto-wake through the Pi |
+| **waker** | A small always-on device at home, e.g. a Raspberry Pi (optional) | Tailscale + SSH, the Wake-on-LAN tool, the box's network card address, so `roost wake` turns the box on from anywhere |
 
-## Before you start
+## How it works
 
-Roost installs and configures the software itself, including WSL and Ubuntu on Windows. These things need you, because they involve accounts, passwords or hardware:
+1. **The box does the work.** Claude Code's Remote Control runs on it all the time, so the Claude app on your phone can start and continue sessions there. A **navigator** session takes requests like *"open JokerSoftWorkSpace and continue my last chat"* and starts Claude *inside* that project folder.
+2. **Your laptop stays a full workstation.** You keep working on it as usual. Roost keeps the folders you choose **the same on the laptop and the box** (both ways, nothing ever lost), so wherever you continue, your latest work is there.
+3. **The Pi keeps the box reachable without keeping it on.** The PC can sleep. The Pi wakes it when your phone asks (`roost wake`), or when the laptop has changes waiting for it.
+4. **Everything is checked and proven.** `roost doctor` checks every piece, and `roost test reboot | power-cut | wake` takes the box down and watches it come back by itself.
 
-**Accounts**
-- [ ] **A Claude subscription (Pro, Max, Team or Enterprise).** Remote Control doesn't work with an API key.
-- [ ] A free **[Tailscale](https://tailscale.com)** account. Nothing gets exposed to the internet.
+## The tools Roost uses, and why
 
-**Phone**
-- [ ] **Claude** app, signed in.
-- [ ] **Tailscale** app, signed in with the same account. `roost doctor` counts setup as complete once a phone is on your tailnet.
-- [ ] **Termius** (optional), for running commands yourself.
+Roost doesn't reinvent anything. It installs proven tools and wires them together.
 
-**The box machine**
-- [ ] Linux (Ubuntu/Debian; Raspberry Pi OS 64- or 32-bit), or **Windows 10 (2004+) / 11**. On Windows you don't need WSL yet: `install.ps1` installs it. When Ubuntu asks you to create a username and password, **remember the password: it's the `sudo` password roost asks for.**
-- [ ] For a home PC: an **Ethernet cable**. Wake-on-LAN needs it, and it's more reliable anyway.
-- [ ] Windows administrator rights (you'll get one UAC prompt).
+| Tool | What it does here | Why this one |
+|---|---|---|
+| **[Claude Code](https://claude.com/claude-code) + Remote Control** | Claude runs on the box; the Claude app on your phone drives it | it's how you already work; Remote Control connects outward, so nothing is opened to the internet |
+| **[Tailscale](https://tailscale.com)** | a private network between your laptop, box, Pi and phone, wherever they are; SSH logins without passwords or keys | free for personal use, works behind home routers (no port forwarding), encrypted (WireGuard). You can use your own server instead ([below](#your-own-network-server-optional)) |
+| **[Syncthing](https://syncthing.net)** | keeps your chosen folders identical on the laptop and the box | open source, peer to peer (no cloud in between), keeps conflicting edits side by side instead of losing one |
+| **tmux** | terminals and Claude sessions that keep running when you disconnect | the standard for this; `roost attach` lands you back in the same terminal |
+| **systemd** | starts Remote Control and sync on boot, restarts them if they crash | built into Ubuntu |
+| **wakeonlan** (on the Pi) | sends the "turn on" signal to the PC | Wake-on-LAN only works inside the home network, hence the Pi |
+| **WSL** (Windows only) | real Ubuntu inside Windows, so a gaming PC stays a gaming PC | no dual boot; Roost keeps it running in the background |
 
-**The laptop** must be Linux or Windows with WSL (the same setup as above). macOS isn't supported yet.
+## What you need
 
-**Use the same Ubuntu username on the box and the laptop.** `roost attach` logs in to the box with your laptop's username.
+**Accounts:** a **Claude subscription** (Pro, Max, Team or Enterprise; Remote Control doesn't work with an API key) and a free **Tailscale** account. Roost gives you the sign-up links when it gets there.
 
-`roost init` also asks for two things software can't do, with exact instructions for each:
-- **Windows auto-login**, so the PC comes back after a power cut or an update. This needs your real Windows password. If you only sign in with a Windows Hello PIN, first turn off *"For improved security, only allow Windows Hello sign-in"* (Settings → Accounts → Sign-in options).
-- **BIOS settings**: power on after a power loss, and wake-on-LAN.
+**Phone:** the **Claude**, **Tailscale** and (optional) **Termius** apps. Roost shows the download links and checks the phone joined.
 
-## Setup
+**Box:** a Windows 10 (2004+) / 11 PC (Roost installs WSL and Ubuntu if missing), or any Ubuntu/Debian machine or VPS. For a home PC, an **Ethernet cable**.
 
-**1. On the box.** On a Windows PC, open **PowerShell** (Start → type "PowerShell") and run:
+**Optional Pi:** any Raspberry Pi, SD card, power supply and Ethernet cable, on the same router as the PC.
+
+**Use the same Linux username on every machine** (for example `cem`). It keeps folder paths identical, which sync, `roost attach` and resuming Claude chats rely on.
+
+Things only you can do, and Roost walks you through each: signing in to accounts, your passwords, one Windows admin prompt, Windows auto-login (needs your Windows password; if you only use a PIN, turn off *"only allow Windows Hello sign-in"* in Settings → Accounts → Sign-in options), and two BIOS settings.
+
+## Setup, in order
+
+**Do the box first, then the Pi, then the laptop.** The laptop's sync and checks need the box to exist. You *can* prepare the laptop earlier: it installs everything and remembers your folder choice, and sync starts when you run `roost init` again once the box is ready.
+
+| # | Machine | Command | Time |
+|---|---|---|---|
+| 1 | **Box** (home PC) | PowerShell: `irm …/install.ps1 \| iex` → **box** → `devbox` | ~40 min, mostly installs and one restart |
+| 2 | **Pi** (optional) | `curl … \| sh` → **waker** → `pi` | ~20 min |
+| 3 | **Laptop** | `curl … \| sh` (in WSL/Ubuntu) → **client** → `laptop` | ~10 min, plus the first sync |
+| 4 | **Prove it** | on the laptop: `roost test reboot`, `power-cut`, `wake` | ~20 min |
+
+### 1. The box
+
+On a Windows PC, open **PowerShell** (Start → type "PowerShell") and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/CemOlmez/roost/main/install.ps1 | iex
@@ -86,16 +105,16 @@ irm https://raw.githubusercontent.com/CemOlmez/roost/main/install.ps1 | iex
 It checks Windows (version, CPU virtualization, Ethernet), then:
 - **No WSL yet?** It installs it (one admin prompt), restarts Windows when you say so, and opens again by itself after you log back in.
 - **No Linux yet?** It installs Ubuntu, which asks you to create a username and password. **Use the same username on every machine.**
-- **More than one Linux?** You pick which one becomes roost's; the others aren't touched.
-- Then it installs roost inside that Linux and starts `roost init`. If a step needs WSL restarted, it does that and carries on.
+- **More than one Linux?** You pick which one becomes Roost's; the others aren't touched.
+- Then it installs Roost inside that Linux and starts `roost init`. If a step needs WSL restarted, it does that and carries on.
 
-On Linux (a VPS, a Pi, or if you'd rather start inside Ubuntu), run the `curl … | sh` command from the top instead.
+On a Linux PC or VPS, run the `curl … | sh` command from the top instead.
 
-Choose **box** and accept the name `devbox`. Roost then goes through its checklist:
+Choose **box** and accept the name `devbox`. Roost goes down its checklist and asks before each fix:
 
 ```
   ✓ WSL runs systemd (needed for background services)
-  ✓ Base packages installed: tmux, git, curl
+  ✓ Base packages installed: tmux, git, curl, syncthing
   ✗ Tailscale connected as "devbox" with Tailscale SSH on
       Tailscale SSH is off
   Fix this now? [Y/n]
@@ -105,41 +124,53 @@ Choose **box** and accept the name `devbox`. Roost then goes through its checkli
 ```
 
 **What to expect along the way:**
-- Roost asks before each fix: press **Enter** for yes.
-- When it needs `sudo`, it asks for your **Ubuntu password**.
-- It prints a **Tailscale login link**. Open it and sign in (no account yet? That page creates a free one). Roost carries on by itself once you're in.
-- It prints a **Claude login link** the same way. No subscription yet? It gives you the link to get one first.
-- For anything only you can do (install the phone apps, Windows auto-login), it shows the steps with direct links, then waits: do it, come back, press **Enter**, and Roost checks it and moves on. Type `s` to skip one for now.
-- If it stops with **"restart WSL"** and you didn't start from `install.ps1`, open PowerShell, run `wsl --shutdown`, reopen Ubuntu, and run `roost init` again. (`install.ps1` does this for you.)
-- On a Windows PC, click **Yes** on the administrator (UAC) prompt.
+- Press **Enter** to accept each fix. When it needs `sudo`, type your **Ubuntu password**.
+- **Tailscale** and **Claude** each print a sign-in link. Open it, sign in (or create the account there), and Roost carries on by itself.
+- For things only you can do (phone apps, Windows auto-login), it shows steps with direct links, then **waits**: do it, press **Enter**, and it checks and moves on. Type `s` to skip one for now.
+- **"Trust this folder?"** for Remote Control: answer **Y**.
+- Click **Yes** on the Windows admin (UAC) prompt.
+- **BIOS:** "Done this already?". Answer **N** if not; `roost test power-cut` proves it later.
 
-**After the first run, close Ubuntu and open it again**, so that `roost` and `claude` are on your PATH. If you skipped anything, run `roost init` again any time; it says **All set** when everything is done. It only ever touches what isn't set up yet.
+It ends with **All set**, after a live check that Remote Control is really connected. On your phone: Claude app → **Code** → **devbox**.
 
-**2. On your laptop:** run the same install command (PowerShell on Windows, `curl … | sh` on Linux) and choose **client**. Then:
+### 2. The Pi (optional, recommended)
 
-```bash
-roost attach      # your persistent terminal, on the box
-```
+The PC can then sleep when you're not using it. Wake-on-LAN only works inside your home network, so a small device there sends it for you.
+1. Write **Raspberry Pi OS Lite (64-bit)** to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Ubuntu Server works too. In its settings: hostname `pi`, **the same username as your other machines**, SSH on.
+2. Plug the Pi into **the same router as the PC, by cable**, and power it on.
+3. From your laptop: `ssh <you>@pi.local`, run the `curl … | sh` command, and choose **waker** → `pi` → box `devbox`. With the PC on, Roost fetches its network card address by itself.
 
-*VS Code (untested in v0.1):* Roost puts Tailscale inside WSL, but VS Code's Remote-SSH runs on Windows. So also install [Tailscale for Windows](https://tailscale.com/download/windows) on the laptop with the same account, then Remote-SSH to `<your-ubuntu-user>@devbox`.
+### 3. The laptop
 
-**3. On your phone:** open the Claude app → **Code**. `devbox` is listed: open it, then type or talk.
+In your laptop's Ubuntu (your existing WSL is used as it is; nothing is rebuilt), run the `curl … | sh` command and choose **client** → `laptop` → box `devbox`. Besides Tailscale and Claude, it sets up **sync**:
+- It lists your home folders with sizes. Pick your work folders. Leave out big old folders (an `archive/`, a reference library) when it offers, and say yes to Claude chat history.
+- It explains the first sync (a merge, nothing deleted) and starts after you confirm.
+- **Waker?** → `pi`. It then wakes the box whenever your changes are waiting for it.
+- It finishes with live checks: it pings the box, logs in over SSH, and confirms every check on the box passes.
 
-**Optional: a Raspberry Pi to turn the box on and off from anywhere.** The PC can then sleep when you're not using it. Wake-on-LAN only works inside your home network, so a small device there sends it for you.
-1. Write **Raspberry Pi OS Lite (64-bit)** to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Ubuntu Server works too. In its settings, set hostname `pi`, **the same username as your other machines**, and turn SSH on.
-2. Plug the Pi into **the same router as the PC, by cable**, and power it on. The PC must be on Ethernet too.
-3. SSH in once from your laptop (`ssh <you>@pi.local`), run the `curl … | sh` install command, and choose **waker**, name `pi`, box `devbox`. With the PC on, Roost fetches its network card address by itself.
-4. From the laptop: `roost test wake` puts the PC to sleep and wakes it through the Pi. `roost test wake-from-off` does the same from a full shutdown.
-5. **From your phone:** open Termius, connect to `pi`, and run `roost wake`. To put the PC to sleep: connect to `devbox` and run `roost sleep`.
+The first sync runs in the background (tens of GB can take an hour). Keep the laptop open until `roost sync status` says **in sync**.
 
-**4. Prove it works.** `roost init` already finishes by testing things live: on the box, that Remote Control is actually connected; on the laptop, that the box answers over Tailscale, that SSH logs in, and that every check on the box passes. Then, from the laptop:
+*VS Code (untested):* Roost puts Tailscale inside WSL, but VS Code's Remote-SSH runs on Windows. So also install [Tailscale for Windows](https://tailscale.com/download/windows) on the laptop with the same account, then Remote-SSH to `<you>@devbox`.
+
+### 4. Prove it works
+
+From the laptop:
 
 ```bash
 roost test reboot      # restarts the box and watches it come back by itself
 roost test power-cut   # you pull the plug; roost watches the PC power on and return
+roost test wake        # puts the box to sleep and wakes it through the Pi
 ```
 
-Each test waits for the box to go offline, come back on the network, log in to Windows, start WSL and reconnect Remote Control, and tells you how long it took. If a stage fails, it says which setting is the likely cause. Passing the power-cut test also marks the BIOS step as done. Finally: start something in `roost attach`, close the laptop, and carry on from the phone.
+Each test follows every stage (offline, back on the network, Windows logged in, WSL running, Remote Control connected) with timings. If a stage fails, it names the likely setting. Passing the power-cut test also marks the BIOS step as done.
+
+## Every day
+
+- **On the laptop:** work as usual. Your saves reach the box within seconds; if it's asleep, the Pi wakes it.
+- **Leaving:** `roost done` → *"✓ Safe to close."*
+- **On the phone:** Tailscale on. If the box sleeps: Termius → `pi` → `roost wake` (about a minute). Then Claude app → Code → **devbox** → tell the navigator which project, and open the session it starts. For a terminal: Termius → `devbox` → `roost attach`.
+- **Back on the laptop:** everything from the phone has synced back, and `claude --resume` shows those chats.
+- **Done for the day:** Termius → `devbox` → `roost sleep`.
 
 ## Keep your laptop and box in sync
 
@@ -233,9 +264,8 @@ Nothing is hidden, and every change can be undone.
 | Version | Adds |
 |---|---|
 | **0.1** | Box + client setup, `doctor`, always-on Remote Control, Windows always-on |
-| 0.2 | Windows installer (`install.ps1`), guided sign-ins, live checks and `roost test`, **two-way laptop ↔ box sync**, and `roost wake` / `roost sleep` / `roost test wake` through a Raspberry Pi at home |
-| 0.4 | Encrypted off-site vault (restic): `roost restore` your whole workspace on any computer |
-| 0.5 | Web dashboard + one-click Windows installer |
+| **0.2** | Windows installer (`install.ps1`), guided sign-ins, live checks and `roost test`, **two-way laptop ↔ box sync** with auto-wake and `roost done`, the **navigator** + `roost open`, `roost wake` / `sleep` through a Raspberry Pi, your own Headscale server |
+| next | `roost tools` (same software on both machines), shared settings, a compressed encrypted **vault** for cold folders and off-site backup (Pi SSD or cloud), Linux-PC power support, a phone control panel |
 
 The full vision and scenarios are in [docs/DESIGN.md](docs/DESIGN.md), and how the code works is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
