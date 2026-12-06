@@ -26,9 +26,18 @@ func WSLDistro(h Host) string {
 	return "Ubuntu"
 }
 
+// windowsPowerShell is where powershell.exe lives on every Windows install.
+const windowsPowerShell = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+
 // PowerShell runs a script with Windows PowerShell on the Windows host (WSL only).
+// Sessions that don't get WSL's Windows PATH (Tailscale SSH, systemd units)
+// can still run it by its full path.
 func PowerShell(ctx context.Context, h Host, script string) (string, error) {
-	return h.Run(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	ps := "powershell.exe"
+	if h.LookPath(ps) == "" && h.Exists(windowsPowerShell) {
+		ps = windowsPowerShell
+	}
+	return h.Run(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", script)
 }
 
 // WindowsPath converts a Windows path (C:\Users\me) to its WSL path (/mnt/c/Users/me).

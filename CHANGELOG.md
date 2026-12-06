@@ -4,6 +4,10 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Fixed
+- The laptop said the box was offline when Tailscale reached it through a relay instead of directly (`tailscale ping` exits 1 then); relayed answers now count.
+- Windows checks failed when run over SSH (the laptop's `box-healthy`, `roost test`), because Tailscale SSH sessions don't get the Windows folders on PATH; roost now falls back to PowerShell's full path.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

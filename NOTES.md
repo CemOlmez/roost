@@ -6,6 +6,15 @@ true; this says how it got that way.
 
 ---
 
+## 2026-12-06 — First real setup: PC as devbox, laptop as client
+
+PC side (log: claude.ai artifact XV6fDERK4deTtCmEQtxmTX): `install.ps1` → Ubuntu 26.04, `roost init` as box → 17/17 checks; Remote Control from the phone works. Five bugs found there (backlog item [box · 26-12-06]).
+
+Laptop side, found live:
+- **`box-reachable` said "offline" while devbox answered.** The laptop reached devbox only through a DERP relay (Nuremberg, ~120 ms). `tailscale ping --c 1` then prints the pong but exits 1 with "direct connection not established". Fixed with `--until-direct=false`.
+- **Tailscale SSH "check" mode.** The default tailnet policy asks for a browser re-login before SSH; with BatchMode the ssh just hangs. The author switched the rule to `accept` in the admin console. Backlog item [ssh · 26-12-06] for detecting it.
+- **Windows checks over SSH:** answered the open MVP question. Interop works over Tailscale SSH, but PATH lacks the Windows folders, so `powershell.exe` wasn't found and three Windows steps (incl. autologon) falsely failed. Fixed: `host.PowerShell` falls back to `/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe`. Verified: the fixed build's doctor over SSH on devbox → "All set. 17 checks passed."
+
 ## 2026-12-01 — Navigator + `roost open`: sessions live in the project folder
 
 **Why:** the author works by `cd`-ing into a project (e.g. JokerSoftWorkSpace) and running `claude` there, so the project's CLAUDE.md applies and `/resume` shows that folder's chats. Remote Control on the box started every phone session in `$HOME`. His idea: the home session *navigates*. He tells it which folder, and it starts the real session there.

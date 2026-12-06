@@ -45,7 +45,7 @@ func healthyClient() *hosttest.Fake {
 }
 
 const (
-	pingBox    = "tailscale ping --c 1 --timeout 3s devbox"
+	pingBox    = "tailscale ping --c 1 --timeout 3s --until-direct=false devbox"
 	sshPrefix  = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@devbox "
 	sshDoctor  = sshPrefix + "$HOME/.local/bin/roost doctor --json"
 	boxHealthy = `{"steps":[{"id":"remote-control-connected","title":"x","status":"ok"}]}`

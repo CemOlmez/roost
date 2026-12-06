@@ -26,8 +26,10 @@ func BoxName(cfg config.Config) string {
 }
 
 // PingBox reports whether the box answers a Tailscale ping (one try, 3 s).
+// --until-direct=false: a pong through a relay (DERP) counts; without it,
+// tailscale ping exits 1 with "direct connection not established".
 func PingBox(ctx context.Context, h host.Host, box string) bool {
-	_, err := h.Run(ctx, "tailscale", "ping", "--c", "1", "--timeout", "3s", box)
+	_, err := h.Run(ctx, "tailscale", "ping", "--c", "1", "--timeout", "3s", "--until-direct=false", box)
 	return err == nil
 }
 

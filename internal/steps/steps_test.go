@@ -534,7 +534,7 @@ func TestRemoteControlConnectedFixTimesOut(t *testing.T) {
 }
 
 const (
-	pingDevbox = "tailscale ping --c 1 --timeout 3s devbox"
+	pingDevbox = "tailscale ping --c 1 --timeout 3s --until-direct=false devbox"
 	sshDoctor  = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new dev@devbox $HOME/.local/bin/roost doctor --json"
 )
 
