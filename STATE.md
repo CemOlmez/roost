@@ -5,10 +5,12 @@ The journal is `NOTES.md`; git owns commit history.
 
 > **▶ Picking this up fresh?** Read `tasks/handoff.md` first.
 
-## As of 2026-12-01
+## As of 2026-12-06
 
-- **Phase:** v0.1.0 released (public, github.com/CemOlmez/roost); not yet validated on real box hardware
+- **Phase:** v0.2.0 released 2026-12-06. **First real setup is running:** the home PC is `devbox` (17/17 checks; Remote Control from the phone works), the laptop is the client (14/14), and the first laptop → devbox sync is in progress (~70 GB, direct over the home LAN at ~11 MB/s). Both machines run a `v0.2.0-1-g65659ab` dev build with two fixes; v0.2.1 is not tagged yet.
+- **Plan:** 2026-12-07 full sync (add `JokerSoftWorkSpace/archive` if wanted; `roost test reboot` / `power-cut`); 2026-12-08 the Raspberry Pi waker (`roost init` as waker, then `roost init --waker pi` on the laptop, `roost test wake`). Then the author uses it daily and gives feedback.
 - **Stack:** Go 1.27, cobra, BurntSushi/toml; GoReleaser; GitHub Actions. Linux only (amd64, arm64, armv7).
+- **PC setup log:** claude.ai artifact XV6fDERK4deTtCmEQtxmTX. **Briefing:** claude.ai artifact QLn7fbv3n84ksDYSteRtNL.
 
 ## What exists (built + verified)
 
@@ -28,7 +30,7 @@ The journal is `NOTES.md`; git owns commit history.
 
 ## What's next
 
-- First real box setup on the home PC (`tasks/backlog.md` MVP); log results in `NOTES.md`
+- Finish the first sync, then the bugs found on 2026-12-06 (`tasks/backlog.md` MVP, items dated 26-12-06) and tag v0.2.1
 
 ## Known gaps / risks
 
