@@ -44,7 +44,7 @@ func piHost(free string) *hosttest.Fake {
 		On(dfHome, "    Avail\n"+free, nil).
 		On(piJoin, "ok", nil).
 		// Before sharing there are no folders; afterwards both exist, paused.
-		OnHTTPSeq("GET", st+"/rest/config/folders", hosttest.Result{Out: `[]`},
+		OnHTTPSeq("GET", st+"/rest/config/folders", hosttest.Result{Out: `[]`}, hosttest.Result{Out: `[]`},
 			hosttest.Result{Out: `[{"id":"roost-projects","paused":true},{"id":"roost-claude-projects","paused":true}]`}).
 		OnHTTP("PUT", st+"/rest/config/devices/"+boxID, "", nil).
 		OnHTTP("PUT", st+"/rest/config/folders/roost-projects", "", nil).
@@ -115,10 +115,11 @@ func TestRelayFoldersRefusesWhatDoesntFit(t *testing.T) {
 	h := piHost("5368709120") // 5 GiB free, 11 GiB to copy
 	e, out := relayEnv(h, "\n")
 	err := RelayFolders().Fix(ctx, e)
-	if err == nil || !strings.Contains(err.Error(), "only 5.0 GB is free") {
+	if err == nil || !strings.Contains(err.Error(), "at most 4.5 GB fits here") {
 		t.Errorf("err = %v", err)
 	}
-	if !strings.Contains(out.String(), "don't all fit") {
+	// It asks again (three times) before giving up.
+	if !strings.Contains(out.String(), "don't all fit") || strings.Count(out.String(), "Folders to keep a copy of") != 3 {
 		t.Errorf("no warning:\n%s", out)
 	}
 	if slices.Contains(h.Calls, piJoin) || e.Config.Sync != nil {
@@ -208,5 +209,39 @@ func TestSyncRelayPairsTheLaptopWithThePi(t *testing.T) {
 	nw.Config.Waker = NoWaker
 	if s.Applies(nw) {
 		t.Error("applies without a waker")
+	}
+}
+
+// Folders already here (an earlier, smaller choice) need no new room: adding
+// the rest later only counts what still has to come.
+func TestRelayFoldersAddsMoreLater(t *testing.T) {
+	t.Parallel()
+	const addJoin = sshPfx + "$HOME/.local/bin/roost sync join --add --peer-name pi --peer-id PI-ID --peer-ip 100.64.0.2 --folder projects --folder .claude/projects"
+	// 10.5 GiB free: projects (10 GiB) is already here, so only 1 GiB is new.
+	h := piHost("11274289152").
+		OnHTTPSeq("GET", st+"/rest/config/folders",
+			hosttest.Result{Out: `[{"id":"roost-projects","devices":[{"deviceID":"PI-ID"},{"deviceID":"BOX-ID"}]}]`},
+			hosttest.Result{Out: `[{"id":"roost-projects","devices":[{"deviceID":"PI-ID"},{"deviceID":"BOX-ID"}]}]`},
+			hosttest.Result{Out: `[{"id":"roost-projects"},{"id":"roost-claude-projects","paused":true}]`}).
+		On(addJoin, "ok", nil)
+	e, out := relayEnv(h, "\ny\n")
+	if err := RelayFolders().Fix(ctx, e); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"(already here)", "still to copy", "1.0 GB"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if !slices.Contains(h.Calls, addJoin) {
+		t.Errorf("box side not updated: %v", h.Calls)
+	}
+	// The new folder is created (paused, versioned); the existing one only
+	// gains devices it lacks.
+	if _, ok := h.Requested("PUT " + st + "/rest/config/folders/roost-claude-projects"); !ok {
+		t.Errorf("new folder not created: %v", h.Requests)
+	}
+	if _, ok := h.Requested("PUT " + st + "/rest/config/folders/roost-projects"); ok {
+		t.Error("existing folder replaced")
 	}
 }

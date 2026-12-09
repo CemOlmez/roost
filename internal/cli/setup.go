@@ -109,7 +109,7 @@ func newInitCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&flags.Box, "box", "", "client: the name of the box to connect to")
 	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: the navigator folder, which opens projects for you)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "accept every default and fix without asking")
-	cmd.Flags().StringVar(&sync, "sync", "", "client: home folders to keep in sync with the box, comma-separated (e.g. projects,.claude/projects), or none")
+	cmd.Flags().StringVar(&sync, "sync", "", "client: home folders to keep in sync with the box, comma-separated (e.g. projects,.claude/projects), or none; waker with --relay: the folders to keep a copy of (add more later the same way)")
 	cmd.Flags().BoolVar(&relay, "relay", false, "waker: keep a copy of the box's synced folders, so the laptop's changes reach the box even when they're never on together")
 	return cmd
 }

@@ -213,6 +213,8 @@ func folderSize(ctx context.Context, h host.Host, path string) int64 {
 			args = append(args, "--exclude="+ig)
 		}
 	}
+	// Old versions are kept per machine and never sent.
+	args = append(args, "--exclude=.stversions")
 	out, _ := h.Run(ctx, "du", append(args, path)...) // du exits 1 on unreadable files but still prints
 	n, err := strconv.ParseInt(strings.Fields(out + " x")[0], 10, 64)
 	if err != nil {
@@ -440,6 +442,8 @@ func homeSizes(ctx context.Context, h host.Host, dirs []string) map[string]int64
 			args = append(args, "--exclude="+ig)
 		}
 	}
+	// Old versions are kept per machine and never sent.
+	args = append(args, "--exclude=.stversions")
 	for _, d := range dirs {
 		args = append(args, filepath.Join(home, d))
 	}

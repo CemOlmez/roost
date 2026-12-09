@@ -115,50 +115,85 @@ func startRelay(ctx context.Context, env *step.Env) error {
 	if len(remote.Folders) == 0 {
 		return fmt.Errorf("%s doesn't sync any folders yet; set up sync on your laptop first (roost init there)", box)
 	}
-	folders := remote.Folders
-	if env.Config.Sync != nil {
-		folders = env.Config.Sync
+	// Folders already here (e.g. added on an earlier run) need no new room.
+	c, err := syncthing.Open(h)
+	if err != nil {
+		return err
+	}
+	existing, err := c.Folders(ctx)
+	if err != nil {
+		return err
+	}
+	here := func(f string) bool {
+		return slices.ContainsFunc(existing, func(x syncthing.Folder) bool { return x.ID == syncthing.FolderID(f) })
 	}
 	free, err := freeBytes(ctx, h)
 	if err != nil {
 		return err
 	}
+	limit := int64(float64(free) * relayFree)
 	var total int64
 	u.Println("  The folders " + box + " syncs:")
 	for _, f := range remote.Folders {
-		total += max(remote.Sizes[f], 0)
-		u.Printf("      ~/%-26s %10s\n", f, human(remote.Sizes[f]))
+		mark := ""
+		if here(f) {
+			mark = "   (already here)"
+		} else {
+			total += max(remote.Sizes[f], 0)
+		}
+		u.Printf("      ~/%-26s %10s%s\n", f, human(remote.Sizes[f]), mark)
 	}
-	u.Printf("      %-28s %10s   (free here: %s)\n", "together", human(total), human(free))
-	if env.Config.Sync == nil {
-		if total > int64(float64(free)*relayFree) {
+	u.Printf("      %-28s %10s   (free here: %s; at most %s fits with room to spare)\n", "still to copy", human(total), human(free), human(limit))
+	needFor := func(folders []string) int64 {
+		var n int64
+		for _, f := range folders {
+			if !here(f) {
+				n += max(remote.Sizes[f], 0)
+			}
+		}
+		return n
+	}
+	tooBig := func(need int64) error {
+		return fmt.Errorf("those folders need %s more, but at most %s fits here (90%% of the %s free); choose fewer or add a bigger disk",
+			human(need), human(limit), human(free))
+	}
+
+	folders := env.Config.Sync
+	if folders == nil {
+		if total > limit {
 			u.Warn("they don't all fit here with room to spare; leave some out (big, rarely changed folders), or add a bigger disk")
 		}
-		ans := u.Ask("Folders to keep a copy of, separated by commas?", strings.Join(remote.Folders, ","))
-		folders = nil
-		for _, f := range strings.Split(ans, ",") {
-			f = strings.Trim(strings.TrimSpace(f), "/")
-			if f == "" || slices.Contains(folders, f) {
-				continue
+		for attempt := 1; ; attempt++ {
+			ans := u.Ask("Folders to keep a copy of, separated by commas?", strings.Join(remote.Folders, ","))
+			folders = nil
+			for _, f := range strings.Split(ans, ",") {
+				f = strings.Trim(strings.TrimSpace(f), "/")
+				if f == "" || slices.Contains(folders, f) {
+					continue
+				}
+				if !slices.Contains(remote.Folders, f) {
+					return fmt.Errorf("%s doesn't sync %q (it syncs: %s)", box, f, strings.Join(remote.Folders, ", "))
+				}
+				folders = append(folders, f)
 			}
-			if !slices.Contains(remote.Folders, f) {
-				return fmt.Errorf("%s doesn't sync %q (it syncs: %s)", box, f, strings.Join(remote.Folders, ", "))
+			if len(folders) == 0 {
+				return errors.New("no folders chosen; run roost init again to choose")
 			}
-			folders = append(folders, f)
+			need := needFor(folders)
+			if need <= limit {
+				break
+			}
+			if attempt == 3 {
+				return tooBig(need)
+			}
+			u.Warn(tooBig(need).Error())
 		}
-		if len(folders) == 0 {
-			return errors.New("no folders chosen; run roost init again to choose")
-		}
 	}
-	var need int64
-	for _, f := range folders {
-		need += max(remote.Sizes[f], 0)
+	need := needFor(folders)
+	if need > limit {
+		return tooBig(need)
 	}
-	if need > int64(float64(free)*relayFree) {
-		return fmt.Errorf("those folders need %s and only %s is free here; choose fewer (edit sync in %s) or add a bigger disk",
-			human(need), human(free), config.Path(h))
-	}
-	u.Hint(fmt.Sprintf("%s copies %s here first; on a Raspberry Pi that takes hours. Nothing changes on %s or your laptop.", box, human(need), box))
+	u.Hint(fmt.Sprintf("%s copies %s here; on a Raspberry Pi that takes hours. Nothing changes on %s or your laptop.", box, human(need), box))
 	if !u.Confirm("Start keeping a copy here?", true) {
 		return errors.New("not started; run roost init again when you're ready")
 	}

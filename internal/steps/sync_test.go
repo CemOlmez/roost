@@ -213,7 +213,7 @@ func pairingHost() *hosttest.Fake {
 	return withSyncthing(hosttest.New()).Dir("/home/dev/projects").
 		On(pingDevbox, "pong", nil).
 		On(sshID, boxIdentityJSON, nil).
-		On("du -sb --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache /home/dev/projects", "2147483648\t/home/dev/projects", nil).
+		On("du -sb --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache --exclude=.stversions /home/dev/projects", "2147483648\t/home/dev/projects", nil).
 		On(sshJoin, "ok", nil).
 		On(sshResume, "ok", nil).
 		OnHTTP("PUT", st+"/rest/config/devices/"+boxID, "", nil).
@@ -265,7 +265,7 @@ func TestChooseSyncFolders(t *testing.T) {
 	t.Parallel()
 	const (
 		find = "find /home/dev -mindepth 1 -maxdepth 1 -not -name .* -printf %y %s %f\\n"
-		du   = "du -b -d 2 --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache /home/dev/Work /home/dev/documents /home/dev/go /home/dev/projects"
+		du   = "du -b -d 2 --exclude=node_modules --exclude=.next --exclude=.nuxt --exclude=.venv --exclude=__pycache__ --exclude=.turbo --exclude=.parcel-cache --exclude=.pytest_cache --exclude=.mypy_cache --exclude=.stversions /home/dev/Work /home/dev/documents /home/dev/go /home/dev/projects"
 	)
 	h := withSyncthing(hosttest.New()).Dir("/home/dev/.claude/projects").
 		On(find, "d 4096 projects\nd 4096 documents\nd 4096 go\nd 4096 Work\nf 704643072 backup.sql.gz\nd 4096 My Stuff", nil).
