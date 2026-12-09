@@ -47,7 +47,8 @@ func Packages() step.Step {
 	return step.Step{
 		ID:    "packages",
 		Title: title("Base packages installed: " + strings.Join(basePackages, ", ")),
-		Roles: both,
+		Roles: syncers,
+		When:  relayOn,
 		Check: func(_ context.Context, env *step.Env) step.Result {
 			if m := missing(env.Host, basePackages); len(m) > 0 {
 				return step.Failf("missing: " + strings.Join(m, ", "))
@@ -83,7 +84,8 @@ func Linger() step.Step {
 	return step.Step{
 		ID:    "linger",
 		Title: title("Your services run even when no terminal is open (systemd linger)"),
-		Roles: boxOnly,
+		Roles: boxAndWaker,
+		When:  relayOn,
 		Check: func(ctx context.Context, env *step.Env) step.Result {
 			out, err := env.Host.Run(ctx, "loginctl", "show-user", env.Host.Username(), "-p", "Linger", "--value")
 			if err == nil && out == "yes" {

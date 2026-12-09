@@ -32,6 +32,10 @@ var (
 	boxOnly = []config.Role{config.RoleBox}
 	// everyone includes the waker (it only needs Tailscale and wakeonlan).
 	everyone = []config.Role{config.RoleBox, config.RoleClient, config.RoleWaker}
+	// syncers run Syncthing: box, client, and a waker that keeps a copy
+	// (steps using it also set When: relayOn).
+	syncers     = everyone
+	boxAndWaker = []config.Role{config.RoleBox, config.RoleWaker}
 )
 
 // All returns the checklist in run order.
@@ -57,8 +61,10 @@ func All() []step.Step {
 		WakeOnLANInstalled(),
 		BoxReachable(),
 		BoxMACKnown(),
+		RelayFolders(),
 		BoxHealthy(),
 		SyncFolders(),
+		SyncRelay(),
 		SyncAutoWake(),
 		SyncHealthy(),
 	}

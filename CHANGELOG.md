@@ -4,6 +4,12 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Added
+- **The waker can be a sync relay:** `roost init --relay` on the Pi makes it keep a copy of the box's synced folders (all by default; it shows the sizes against its free space and refuses above 90%). The laptop then also syncs with the Pi (`roost init` there again), so changes pass through the Pi when the laptop and box aren't on together. `roost done` says "Safe to close" once the Pi has everything, and auto-wake doesn't wake the box for changes the Pi holds. `roost sync status` on the box or Pi lists each folder with how much of it is there. New steps `relay-folders` (waker) and `sync-relay` (laptop); new flags `roost sync id --shared`, `roost sync join --add`.
+
+### Changed
+- Sharing a folder with another device now adds that device to the folder instead of replacing the folder's settings (needed for a third device). Update the box before setting up a relay: an older box refuses `sync join --add`.
+
 ### Fixed
 - The laptop said the box was offline when Tailscale reached it through a relay instead of directly (`tailscale ping` exits 1 then); relayed answers now count.
 - Windows checks failed when run over SSH (the laptop's `box-healthy`, `roost test`), because Tailscale SSH sessions don't get the Windows folders on PATH; roost now falls back to PowerShell's full path.

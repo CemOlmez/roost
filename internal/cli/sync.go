@@ -44,9 +44,12 @@ func newSyncStatusCmd(app *App) *cobra.Command {
 				return err
 			}
 			u := ui.New(app.Out, app.In)
-			if !ok || cfg.Role != config.RoleClient {
+			if !ok {
 				u.Println("Sync is set up from the laptop: run roost init there.")
 				return nil
+			}
+			if cfg.Role != config.RoleClient {
+				return folderOverview(cmd, app, u)
 			}
 			if len(cfg.Sync) == 0 {
 				u.Println("No folders chosen. Choose some with: roost init --sync projects")
@@ -63,12 +66,24 @@ func newSyncStatusCmd(app *App) *cobra.Command {
 				u.Printf("  ~/%s\n", f)
 			}
 			switch {
+			case !st.Connected && st.RelayHasAll():
+				u.OK(fmt.Sprintf("%s is offline, but everything from here is on %s, which passes it on when %s is back", box, st.Relay, box))
 			case !st.Connected:
 				u.Warn(fmt.Sprintf("%s is offline: %d changes from here are waiting and sync when it's back", box, st.Waiting))
 			case st.Waiting+st.Incoming > 0:
 				u.Warn(fmt.Sprintf("syncing: %d to send, %d to receive", st.Waiting, st.Incoming))
 			default:
 				u.OK("in sync with " + box)
+			}
+			if st.Relay != "" {
+				switch {
+				case !st.RelayConnected:
+					u.Warn(st.Relay + " (keeps a copy) is offline")
+				case st.RelayWaiting > 0:
+					u.Warn(fmt.Sprintf("%s (keeps a copy): %d changes still to send", st.Relay, st.RelayWaiting))
+				default:
+					u.OK(st.Relay + " (keeps a copy) has everything from here")
+				}
 			}
 			for _, c := range st.Conflicts {
 				u.Warn("conflict copy to review: ~/" + c)
@@ -129,7 +144,11 @@ func newSyncOffCmd(app *App) *cobra.Command {
 // newSyncIDCmd prints this machine's sync identity as JSON. The laptop runs it
 // on the box over SSH while pairing.
 func newSyncIDCmd(app *App) *cobra.Command {
-	var folders []string
+	var (
+		folders []string
+		shared  bool
+		noSizes bool
+	)
 	cmd := &cobra.Command{
 		Use:    "id",
 		Short:  "Print this machine's sync identity (used by roost init on the laptop)",
@@ -141,14 +160,27 @@ func newSyncIDCmd(app *App) *cobra.Command {
 					return err
 				}
 			}
+			var all []string
+			if shared {
+				var err error
+				if all, err = steps.SharedFolders(cmd.Context(), app.Host); err != nil {
+					return err
+				}
+				if !noSizes {
+					folders = append(folders, all...)
+				}
+			}
 			id, err := steps.LocalIdentity(cmd.Context(), app.Host, folders)
 			if err != nil {
 				return err
 			}
+			id.Folders = all
 			return json.NewEncoder(app.Out).Encode(id)
 		},
 	}
 	cmd.Flags().StringSliceVar(&folders, "folder", nil, "home-relative folder to measure")
+	cmd.Flags().BoolVar(&shared, "shared", false, "also list (and measure) every folder roost syncs here")
+	cmd.Flags().BoolVar(&noSizes, "no-sizes", false, "with --shared: list the folders without measuring them")
 	return cmd
 }
 
@@ -158,6 +190,7 @@ func newSyncJoinCmd(app *App) *cobra.Command {
 	var (
 		peer          steps.Peer
 		folders, skip []string
+		add           bool
 	)
 	cmd := &cobra.Command{
 		Use:    "join",
@@ -188,6 +221,9 @@ func newSyncJoinCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&peer.TailscaleIP, "peer-ip", "", "the peer's Tailscale IP")
 	cmd.Flags().StringSliceVar(&folders, "folder", nil, "home-relative folder to share (repeatable)")
 	cmd.Flags().StringSliceVar(&skip, "skip", nil, "home-relative subfolder to leave out (repeatable)")
+	// --add changes nothing here (sharing always adds); it makes roost older
+	// than 0.3, whose join replaced a folder's devices, refuse instead.
+	cmd.Flags().BoolVar(&add, "add", false, "add the peer to folders that already sync with others (roost 0.3+)")
 	return cmd
 }
 
@@ -197,7 +233,8 @@ const autowakeEvery = 10 * time.Minute
 func autowakeStamp(app *App) string { return filepath.Join(config.Dir(app.Host), "last-autowake") }
 
 // newSyncNudgeCmd is what the laptop's roost-autowake timer runs every
-// minute: if changes are waiting for a sleeping box, ask the waker to wake it.
+// minute: if changes are waiting for a sleeping box (and the waker doesn't
+// already hold them), ask the waker to wake it.
 func newSyncNudgeCmd(app *App) *cobra.Command {
 	return &cobra.Command{
 		Use:    "nudge",
@@ -211,7 +248,9 @@ func newSyncNudgeCmd(app *App) *cobra.Command {
 				return err
 			}
 			st, err := steps.GetSyncState(ctx, newEnv(app, cfg, ui.New(app.Out, app.In)))
-			if err != nil || st.Connected || st.Waiting == 0 {
+			// The waker keeps a copy and has everything: it passes it on, so
+			// the box can stay asleep.
+			if err != nil || st.Connected || st.Waiting == 0 || st.RelayHasAll() {
 				return err
 			}
 			now := app.watcher().now()
@@ -241,8 +280,10 @@ func newDoneCmd(app *App) *cobra.Command {
 		Short: "Before closing the laptop: make sure your latest work has reached the box",
 		Long: `Picks up your latest changes right away, wakes the box if it's asleep (through
 your waker), and waits until everything has reached it. Then it says it's safe
-to close the laptop. If the box can't be reached, it tells you which changes are
-still only on this laptop.`,
+to close the laptop. When your waker keeps a copy (roost init --relay on it),
+everything having reached the waker is enough: it passes it on to the box. If
+neither can be reached, it tells you which changes are still only on this
+laptop.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -268,13 +309,20 @@ still only on this laptop.`,
 					return false
 				}
 				st = s
-				return s.Connected && s.Waiting == 0
+				return s.Connected && s.Waiting == 0 || s.RelayHasAll()
+			}
+			safe := func() error {
+				if st.Connected && st.Waiting == 0 {
+					u.OK("everything is on " + box + ". Safe to close.")
+				} else {
+					u.OK(fmt.Sprintf("everything is on %s, which passes it on to %s when %s is on. Safe to close.", st.Relay, box, box))
+				}
+				return reportConflicts(u, st)
 			}
 			// Give the fresh scan a moment to be counted.
 			_ = w.sleep(ctx, 2*time.Second)
 			if check() {
-				u.OK("everything is on " + box + ". Safe to close.")
-				return reportConflicts(u, st)
+				return safe()
 			}
 			if !st.Connected {
 				if !hasWaker(cfg) {
@@ -294,10 +342,41 @@ still only on this laptop.`,
 				u.Fail(fmt.Sprintf("after %s, %d changes still haven't reached %s. They're safe on this laptop and will sync when both are on.", doneWait, st.Waiting, box))
 				return errUnhealthy
 			}
-			u.OK("everything is on " + box + ". Safe to close.")
-			return reportConflicts(u, st)
+			return safe()
 		},
 	}
+}
+
+// folderOverview is `roost sync status` on the box or a waker that keeps a
+// copy: each synced folder, how much of it is here, and which devices are
+// connected.
+func folderOverview(cmd *cobra.Command, app *App, u *ui.UI) error {
+	rows, err := steps.Overview(cmd.Context(), app.Host)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		u.Println("No folders sync here yet. Sync is set up from the laptop: run roost init there.")
+		return nil
+	}
+	u.Heading("Synced folders on this machine")
+	for _, r := range rows {
+		line := fmt.Sprintf("~/%-26s %s", r.Folder, r.Have)
+		if r.Done {
+			u.OK(line)
+		} else {
+			u.Warn(line)
+		}
+	}
+	u.Println()
+	for _, d := range rows[0].Devices {
+		state := "offline"
+		if d.Connected {
+			state = "connected"
+		}
+		u.Printf("  %-12s %s\n", d.Name, state)
+	}
+	return nil
 }
 
 func reportConflicts(u *ui.UI, st steps.SyncState) error {

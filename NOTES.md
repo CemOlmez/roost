@@ -6,6 +6,16 @@ true; this says how it got that way.
 
 ---
 
+## 2026-12-09 — The Pi as a sync relay
+
+**Why:** the author closed the laptop, the PC was off, and he continued from the phone on the PC (booted remotely through the Pi). The laptop's changes had never reached the PC: two-way sync needs both on at once. The Pi is always on. Decision: `docs/decisions/26-12-09_waker-relay.md` (opt-in `--relay`, all folders by default, additive pairing).
+
+- **`Share` was destructive for a third device:** it `PUT` the whole folder with only the new peer, which would have dropped the laptop from the box's folders. It now `PATCH`es the device list (union) for existing folders. `sync join --add` makes an old box refuse.
+- **"The box" was "the first other device"** in `GetSyncState`; with a Pi that could be the Pi. Now the device named after `box`, falling back to the old rule.
+- New `step.Step.When`: role alone wasn't enough (a waker gets Syncthing, linger and packages only with `relay`).
+- **Verified live:** three real Syncthing 1.27 instances in scratch homes (`TestLiveRelayPassesChangesThrough`, 88 s): laptop → pi while the box is paused, then pi → box while the laptop is paused. PASS.
+- Sizes for the author: ~96 GiB synced (projects 48, JokerSoftWorkSpace 37, archives 9, chats 5, …) against ~110 GB free on the Pi's SD card, which fits the 90% guard with little room. A USB SSD later is the better home (backlog).
+
 ## 2026-12-06 — First real setup: PC as devbox, laptop as client
 
 PC side (log: claude.ai artifact XV6fDERK4deTtCmEQtxmTX): `install.ps1` → Ubuntu 26.04, `roost init` as box → 17/17 checks; Remote Control from the phone works. Five bugs found there (backlog item [box · 26-12-06]).

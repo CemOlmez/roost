@@ -285,8 +285,33 @@ func TestSyncStatusOnBox(t *testing.T) {
 	if err := config.Save(h, config.Config{Role: config.RoleBox, Name: "devbox"}); err != nil {
 		t.Fatal(err)
 	}
+	h.OnHTTP("GET", "http://127.0.0.1:8384/rest/config/folders", `[]`, nil).
+		OnHTTP("GET", "http://127.0.0.1:8384/rest/config/devices", `[]`, nil).
+		OnHTTP("GET", "http://127.0.0.1:8384/rest/system/status", `{"myID":"BOX-ID"}`, nil)
 	if out, code := run(t, h, "", "sync", "status"); code != 0 || !strings.Contains(out, "from the laptop") {
 		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+// On a waker that keeps a copy (or the box): each folder, how much is here,
+// and which devices are connected.
+func TestSyncStatusOnRelayShowsProgress(t *testing.T) {
+	t.Parallel()
+	const api = "http://127.0.0.1:8384"
+	h := healthyClient().
+		OnHTTP("GET", api+"/rest/config/folders", `[{"id":"roost-projects","path":"/home/dev/projects","devices":[{"deviceID":"PI-ID"},{"deviceID":"BOX-ID"},{"deviceID":"LAPTOP-ID"}]}]`, nil).
+		OnHTTP("GET", api+"/rest/config/devices", `[{"deviceID":"PI-ID","name":"pi"},{"deviceID":"BOX-ID","name":"devbox"},{"deviceID":"LAPTOP-ID","name":"laptop"}]`, nil).
+		OnHTTP("GET", api+"/rest/system/status", `{"myID":"PI-ID"}`, nil).
+		OnHTTP("GET", api+"/rest/db/status?folder=roost-projects", `{"state":"syncing","needFiles":10,"needBytes":3221225472,"globalBytes":4294967296}`, nil).
+		OnHTTP("GET", api+"/rest/system/connections", `{"connections":{"BOX-ID":{"connected":true},"LAPTOP-ID":{"connected":false}}}`, nil)
+	if err := config.Save(h, config.Config{Role: config.RoleWaker, Name: "pi", Relay: true}); err != nil {
+		t.Fatal(err)
+	}
+	out, code := run(t, h, "", "sync", "status")
+	for _, want := range []string{"~/projects", "1.0 GB of 4.0 GB here (25%)", "devbox", "connected", "laptop", "offline"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("code=%d, missing %q:\n%s", code, want, out)
+		}
 	}
 }
 
@@ -416,6 +441,35 @@ func TestDoneWithoutWakerWarns(t *testing.T) {
 	out, code := run(t, h, "", "done")
 	if code != 1 || !strings.Contains(out, "4 changes are only on this laptop") {
 		t.Errorf("code=%d out=%s", code, out)
+	}
+}
+
+// The box is off but the Pi keeps a copy and has everything: safe to close
+// at once, without waking the box.
+func TestDoneWhenThePiHasEverything(t *testing.T) {
+	t.Parallel()
+	h := healthyClient().
+		OnHTTP("GET", stAPI+"/rest/system/status", `{"myID":"LAPTOP"}`, nil).
+		OnHTTP("GET", stAPI+"/rest/config/devices", `[{"deviceID":"LAPTOP","name":"laptop"},{"deviceID":"PI","name":"pi"},{"deviceID":"BOX","name":"devbox"}]`, nil).
+		OnHTTP("GET", stAPI+"/rest/config/folders", `[{"id":"roost-projects","devices":[{"deviceID":"LAPTOP"},{"deviceID":"PI"},{"deviceID":"BOX"}]}]`, nil).
+		OnHTTP("GET", stAPI+"/rest/db/status?folder=roost-projects", `{"state":"idle"}`, nil).
+		OnHTTP("POST", stAPI+"/rest/db/scan?folder=roost-projects", "", nil).
+		OnHTTP("GET", stAPI+"/rest/system/connections", `{"connections":{"BOX":{"connected":false},"PI":{"connected":true}}}`, nil).
+		OnHTTP("GET", stAPI+"/rest/db/completion?device=BOX&folder=roost-projects", `{"needItems":7}`, nil).
+		OnHTTP("GET", stAPI+"/rest/db/completion?device=PI&folder=roost-projects", `{"needItems":0}`, nil).
+		On("find /home/dev/projects ( -name node_modules -o -name .stversions ) -prune -o -name *.sync-conflict-* -print", "", nil)
+	if err := config.Save(h, config.Config{Role: config.RoleClient, Name: "laptop", Box: "devbox", Waker: "pi", Sync: []string{"projects"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := run(t, h, "", "sync", "nudge"); code != 0 || h.Ran(viaPiNoWait) {
+		t.Errorf("nudge woke the box although pi has everything (code=%d)", code)
+	}
+	out, code := run(t, h, "", "done")
+	if code != 0 || !strings.Contains(out, "everything is on pi, which passes it on to devbox") || h.Ran(viaPiNoWait) {
+		t.Errorf("code=%d out=%s", code, out)
+	}
+	if out, _ := run(t, h, "", "sync", "status"); !strings.Contains(out, "everything from here is on pi") {
+		t.Errorf("status:\n%s", out)
 	}
 }
 

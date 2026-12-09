@@ -48,6 +48,9 @@ type Step struct {
 	Roles []config.Role
 	// WSLOnly skips the step outside WSL.
 	WSLOnly bool
+	// When, if set, must also return true for the step to apply (e.g. only
+	// on a waker that keeps a copy of the synced folders).
+	When func(*Env) bool
 	// Check inspects the machine. It must not change anything.
 	Check func(context.Context, *Env) Result
 	// Fix makes Check pass. nil means the step needs the user (see Manual).
@@ -67,6 +70,9 @@ var ErrRestartRequired = errors.New("restart required")
 // Applies reports whether s is relevant on this machine.
 func (s Step) Applies(env *Env) bool {
 	if s.WSLOnly && !env.IsWSL {
+		return false
+	}
+	if s.When != nil && !s.When(env) {
 		return false
 	}
 	return slices.Contains(s.Roles, env.Config.Role)

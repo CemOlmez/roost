@@ -32,7 +32,8 @@ func SyncthingRunning() step.Step {
 	return step.Step{
 		ID:    "syncthing-running",
 		Title: title("Syncthing running in the background (keeps folders in sync)"),
-		Roles: both,
+		Roles: syncers,
+		When:  relayOn,
 		Check: func(ctx context.Context, env *step.Env) step.Result {
 			if _, err := env.Host.Run(ctx, "systemctl", "--user", "is-active", "--quiet", "syncthing"); err != nil {
 				return step.Failf("the syncthing user service isn't running")
@@ -96,7 +97,8 @@ func SyncthingPrivate() step.Step {
 	return step.Step{
 		ID:    "syncthing-private",
 		Title: title("Syncthing only talks over your private network (no relays, discovery or open ports)"),
-		Roles: both,
+		Roles: syncers,
+		When:  relayOn,
 		Check: func(ctx context.Context, env *step.Env) step.Result {
 			c, err := syncthing.Open(env.Host)
 			if err != nil {
@@ -149,6 +151,33 @@ type Identity struct {
 	DeviceID    string           `json:"device_id"`
 	TailscaleIP string           `json:"tailscale_ip"`
 	Sizes       map[string]int64 `json:"sizes,omitempty"` // bytes per folder, -1 = doesn't exist
+	// Folders are the home-relative folders roost already syncs here (asked
+	// for with `roost sync id --shared`, by a waker that keeps a copy).
+	Folders []string `json:"folders,omitempty"`
+}
+
+// SharedFolders returns the home-relative paths of the folders roost syncs on
+// this machine, in Syncthing's order.
+func SharedFolders(ctx context.Context, h host.Host) ([]string, error) {
+	c, err := syncthing.Open(h)
+	if err != nil {
+		return nil, err
+	}
+	fs, err := c.Folders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	home := h.HomeDir() + "/"
+	var out []string
+	for _, f := range fs {
+		if !strings.HasPrefix(f.ID, "roost-") || !strings.HasPrefix(f.Path, home) {
+			continue
+		}
+		if rel := strings.TrimPrefix(f.Path, home); config.SyncPath(rel) == nil {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
 }
 
 // LocalIdentity returns this machine's Syncthing ID, tailnet IP, and the
@@ -200,15 +229,22 @@ type Peer struct {
 	Port int
 }
 
-// Share sets up this side of a sync pair: the peer, then each folder, paused
-// and with versioning on, plus a .stignore for rebuildable folders (only if
-// the folder has none). Start with Resume once both sides are ready.
+// Share sets up this side of a sync pair: the peer, then each folder, plus a
+// .stignore for rebuildable folders (only if the folder has none). A new
+// folder starts paused with versioning on (start it with Resume once both
+// sides are ready). A folder that already exists only gets the peer added to
+// its devices: it keeps its other devices, its settings and whether it runs,
+// so a third device (the waker's copy) never cuts off the first two.
 func Share(ctx context.Context, h host.Host, peer Peer, folders, skip []string) error {
 	c, err := syncthing.Open(h)
 	if err != nil {
 		return err
 	}
 	me, err := c.MyID(ctx)
+	if err != nil {
+		return err
+	}
+	existing, err := c.Folders(ctx)
 	if err != nil {
 		return err
 	}
@@ -238,8 +274,18 @@ func Share(ctx context.Context, h host.Host, peer Peer, folders, skip []string) 
 				return err
 			}
 		}
-		f := syncthing.SafeFolder(syncthing.FolderID(rel), rel, path, me, peer.DeviceID)
-		if err := c.PutFolder(ctx, f); err != nil {
+		id := syncthing.FolderID(rel)
+		if i := slices.IndexFunc(existing, func(f syncthing.Folder) bool { return f.ID == id }); i >= 0 {
+			devs := existing[i].Devices
+			if slices.ContainsFunc(devs, func(d syncthing.FolderDevice) bool { return d.DeviceID == peer.DeviceID }) {
+				continue
+			}
+			if err := c.SetFolderDevices(ctx, id, append(slices.Clone(devs), syncthing.FolderDevice{DeviceID: peer.DeviceID})); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := c.PutFolder(ctx, syncthing.SafeFolder(id, rel, path, me, peer.DeviceID)); err != nil {
 			return err
 		}
 	}
@@ -591,9 +637,13 @@ func boxIdentity(ctx context.Context, h host.Host, box string, folders []string)
 	return id, nil
 }
 
-// peerDeviceID finds the box: the other device on roost's folders (a laptop
-// pairs with exactly one box).
-func peerDeviceID(ctx context.Context, c *syncthing.Client) string {
+// boxDeviceID finds the box among roost's devices: the device named after
+// it, or (setups from before the waker could keep a copy) the one other
+// device on roost's folders.
+func boxDeviceID(ctx context.Context, c *syncthing.Client, box string) string {
+	if id, err := c.DeviceIDByName(ctx, box); err == nil && id != "" {
+		return id
+	}
 	fs, err := c.Folders(ctx)
 	if err != nil {
 		return ""
@@ -613,12 +663,24 @@ func peerDeviceID(ctx context.Context, c *syncthing.Client) string {
 }
 
 // SyncState summarises sync for a client: whether the box is connected, how
-// many changes are waiting, and conflict copies to review.
+// many changes are waiting, and conflict copies to review. When the waker
+// keeps a copy of every synced folder (relay), it also says whether
+// everything has reached the waker.
 type SyncState struct {
 	Connected bool
 	Waiting   int      // items the box still needs from this laptop
 	Incoming  int      // items this laptop still needs
 	Conflicts []string // home-relative paths of conflict copies (first few)
+
+	Relay          string // the waker's name, when it keeps a copy of every synced folder
+	RelayConnected bool
+	RelayWaiting   int // items the waker still needs from this laptop
+}
+
+// RelayHasAll reports whether every change from this laptop is on the waker,
+// which passes it on to the box when the box is on.
+func (s SyncState) RelayHasAll() bool {
+	return s.Relay != "" && s.RelayConnected && s.RelayWaiting == 0
 }
 
 // GetSyncState reads the state of the configured folders.
@@ -628,13 +690,14 @@ func GetSyncState(ctx context.Context, env *step.Env) (SyncState, error) {
 	if err != nil {
 		return st, err
 	}
-	peer := peerDeviceID(ctx, c)
+	peer := boxDeviceID(ctx, c, BoxName(env.Config))
 	if peer == "" {
 		return st, errors.New("not paired with the box yet")
 	}
 	if st.Connected, err = c.Connected(ctx, peer); err != nil {
 		return st, err
 	}
+	relay := relayDeviceID(ctx, c, env.Config)
 	for _, rel := range env.Config.Sync {
 		id := syncthing.FolderID(rel)
 		cp, err := c.PeerCompletion(ctx, id, peer)
@@ -647,9 +710,45 @@ func GetSyncState(ctx context.Context, env *step.Env) (SyncState, error) {
 			return st, err
 		}
 		st.Incoming += fs.NeedFiles
+		if relay != "" {
+			rc, err := c.PeerCompletion(ctx, id, relay)
+			if err != nil {
+				return st, err
+			}
+			st.RelayWaiting += rc.NeedItems + rc.NeedDeletes
+		}
+	}
+	if relay != "" {
+		st.Relay = env.Config.Waker
+		if st.RelayConnected, err = c.Connected(ctx, relay); err != nil {
+			return st, err
+		}
 	}
 	st.Conflicts = findConflicts(ctx, env.Host, env.Config.Sync)
 	return st, nil
+}
+
+// relayDeviceID is the waker's device ID when it shares every synced folder
+// with this laptop, else "".
+func relayDeviceID(ctx context.Context, c *syncthing.Client, cfg config.Config) string {
+	if cfg.Waker == "" || cfg.Waker == NoWaker || len(cfg.Sync) == 0 {
+		return ""
+	}
+	id, err := c.DeviceIDByName(ctx, cfg.Waker)
+	if err != nil || id == "" {
+		return ""
+	}
+	fs, err := c.Folders(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, rel := range cfg.Sync {
+		i := slices.IndexFunc(fs, func(f syncthing.Folder) bool { return f.ID == syncthing.FolderID(rel) })
+		if i < 0 || !slices.ContainsFunc(fs[i].Devices, func(d syncthing.FolderDevice) bool { return d.DeviceID == id }) {
+			return ""
+		}
+	}
+	return id
 }
 
 // ScanNow makes Syncthing pick up the latest changes in the synced folders.
@@ -721,4 +820,80 @@ func SyncHealthy() step.Step {
 			}
 		},
 	}
+}
+
+// DeviceState is a sync partner and whether it's connected now.
+type DeviceState struct {
+	Name      string
+	Connected bool
+}
+
+// FolderRow is one synced folder as seen from this machine.
+type FolderRow struct {
+	Folder  string // home-relative
+	Have    string // e.g. "12.0 of 48.1 GB here (25%)", "paused"
+	Done    bool
+	Devices []DeviceState // the other devices it syncs with
+}
+
+// Overview lists roost's folders on this machine, how much of each is here,
+// and the devices they sync with (for `roost sync status` on a box or waker).
+func Overview(ctx context.Context, h host.Host) ([]FolderRow, error) {
+	c, err := syncthing.Open(h)
+	if err != nil {
+		return nil, err
+	}
+	fs, err := c.Folders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	devs, err := c.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	me, err := c.MyID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, d := range devs {
+		names[d.DeviceID] = d.Name
+	}
+	connected := map[string]bool{}
+	home := h.HomeDir() + "/"
+	var rows []FolderRow
+	for _, f := range fs {
+		if !strings.HasPrefix(f.ID, "roost-") {
+			continue
+		}
+		r := FolderRow{Folder: strings.TrimPrefix(f.Path, home)}
+		if f.Paused {
+			r.Have = "paused"
+		} else {
+			s, err := c.Status(ctx, f.ID)
+			if err != nil {
+				return nil, err
+			}
+			have := s.GlobalBytes - s.NeedBytes
+			pct := 100.0
+			if s.GlobalBytes > 0 {
+				pct = 100 * float64(have) / float64(s.GlobalBytes)
+			}
+			r.Done = s.NeedFiles == 0 && s.NeedBytes == 0
+			r.Have = fmt.Sprintf("%s of %s here (%.0f%%)", human(have), human(s.GlobalBytes), pct)
+		}
+		for _, d := range f.Devices {
+			if d.DeviceID == me {
+				continue
+			}
+			if _, ok := connected[d.DeviceID]; !ok {
+				if connected[d.DeviceID], err = c.Connected(ctx, d.DeviceID); err != nil {
+					return nil, err
+				}
+			}
+			r.Devices = append(r.Devices, DeviceState{Name: names[d.DeviceID], Connected: connected[d.DeviceID]})
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
 }

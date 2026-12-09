@@ -44,14 +44,17 @@ type Config struct {
 	Waker string `toml:"waker,omitempty"`
 	// BoxMAC is the box's wired network card address, for Wake-on-LAN (waker).
 	BoxMAC string `toml:"box_mac,omitempty"`
+	// Relay makes a waker keep a copy of the box's synced folders, so changes
+	// pass through it while the laptop and the box are never on together.
+	Relay bool `toml:"relay,omitempty"`
 	// LoginServer is your own Tailscale-compatible coordination server
 	// (Headscale), e.g. https://hs.example.com. Empty = Tailscale's.
 	LoginServer string `toml:"login_server,omitempty"`
 	// RCDir is where Claude Remote Control starts new sessions (box only).
 	RCDir string `toml:"rc_dir,omitempty"`
 	// Sync lists folders, relative to home, a client keeps in sync with its
-	// box ("projects", ".claude/projects"). nil = not chosen yet; empty =
-	// chose none.
+	// box ("projects", ".claude/projects"), or a relay waker keeps a copy of.
+	// nil = not chosen yet; empty = chose none.
 	Sync []string `toml:"sync"`
 	// SyncSkip lists subfolders of synced folders to leave out, relative to
 	// home ("JokerSoftWorkSpace/archive").

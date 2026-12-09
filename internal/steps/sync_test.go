@@ -129,6 +129,7 @@ func TestShareIsPausedVersionedAndKeepsExistingIgnores(t *testing.T) {
 	t.Parallel()
 	h := withSyncthing(hosttest.New()).
 		File("/home/dev/projects/.stignore", "my-own-rule\n").
+		OnHTTP("GET", st+"/rest/config/folders", `[]`, nil).
 		OnHTTP("PUT", st+"/rest/config/devices/"+boxID, "", nil).
 		OnHTTP("PUT", st+"/rest/config/folders/roost-projects", "", nil).
 		OnHTTP("PUT", st+"/rest/config/folders/roost-claude-projects", "", nil)
@@ -157,6 +158,47 @@ func TestShareIsPausedVersionedAndKeepsExistingIgnores(t *testing.T) {
 	}
 	if err := Share(ctx, h, peer, []string{".ssh"}, nil); err == nil {
 		t.Error("shared a hidden folder")
+	}
+}
+
+// A third device (the Pi) joins a folder that already syncs between the
+// laptop and the box: it's added to the folder's devices, nothing else
+// changes. Replacing the folder would drop the laptop and pause it.
+func TestShareAddsADeviceToAnExistingFolder(t *testing.T) {
+	t.Parallel()
+	const piID = "PI-ID"
+	h := withSyncthing(hosttest.New()).Dir("/home/dev/projects").
+		OnHTTP("GET", st+"/rest/config/folders", `[{"id":"roost-projects","path":"/home/dev/projects","paused":false,"devices":[{"deviceID":"LAPTOP-ID"},{"deviceID":"BOX-ID"}]}]`, nil).
+		OnHTTP("PUT", st+"/rest/config/devices/"+piID, "", nil).
+		OnHTTP("PATCH", st+"/rest/config/folders/roost-projects", "", nil)
+	if err := Share(ctx, h, Peer{Name: "pi", DeviceID: piID, TailscaleIP: "100.64.0.3"}, []string{"projects"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, replaced := h.Requested("PUT " + st + "/rest/config/folders/roost-projects"); replaced {
+		t.Error("replaced an existing folder instead of adding the device")
+	}
+	body, _ := h.Requested("PATCH " + st + "/rest/config/folders/roost-projects")
+	var patch struct {
+		Devices []syncthing.FolderDevice `json:"devices"`
+		Paused  *bool                    `json:"paused"`
+	}
+	if err := json.Unmarshal([]byte(body), &patch); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, d := range patch.Devices {
+		ids = append(ids, d.DeviceID)
+	}
+	if !slices.Equal(ids, []string{"LAPTOP-ID", "BOX-ID", piID}) || patch.Paused != nil {
+		t.Errorf("patch = %s", body)
+	}
+
+	// Already shared with that device: nothing to change.
+	again := withSyncthing(hosttest.New()).Dir("/home/dev/projects").
+		OnHTTP("GET", st+"/rest/config/folders", `[{"id":"roost-projects","devices":[{"deviceID":"LAPTOP-ID"},{"deviceID":"PI-ID"}]}]`, nil).
+		OnHTTP("PUT", st+"/rest/config/devices/"+piID, "", nil)
+	if err := Share(ctx, again, Peer{Name: "pi", DeviceID: piID, TailscaleIP: "100.64.0.3"}, []string{"projects"}, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -319,6 +361,35 @@ func TestSyncHealthy(t *testing.T) {
 	}
 	if r := SyncHealthy().Check(ctx, func() *step.Env { e, _ := syncEnv(hosttest.New(), []string{}, ""); return e }()); !r.OK {
 		t.Errorf("no folders chosen should pass: %+v", r)
+	}
+}
+
+// With the Pi keeping a copy, the box is still found by name (not "the
+// first other device"), and the state says what the Pi still needs.
+func TestSyncStateFindsTheBoxByNameAndCountsTheRelay(t *testing.T) {
+	t.Parallel()
+	h := withSyncthing(hosttest.New()).
+		OnHTTP("GET", st+"/rest/config/devices", `[{"deviceID":"LAPTOP-ID","name":"laptop"},{"deviceID":"PI-ID","name":"pi"},{"deviceID":"BOX-ID","name":"devbox"}]`, nil).
+		OnHTTP("GET", st+"/rest/config/folders", `[{"id":"roost-projects","devices":[{"deviceID":"LAPTOP-ID"},{"deviceID":"PI-ID"},{"deviceID":"BOX-ID"}]}]`, nil).
+		OnHTTP("GET", st+"/rest/system/connections", `{"connections":{"BOX-ID":{"connected":false},"PI-ID":{"connected":true}}}`, nil).
+		OnHTTP("GET", st+"/rest/db/completion?device=BOX-ID&folder=roost-projects", `{"needItems":4}`, nil).
+		OnHTTP("GET", st+"/rest/db/completion?device=PI-ID&folder=roost-projects", `{"needItems":0}`, nil).
+		OnHTTP("GET", st+"/rest/db/status?folder=roost-projects", `{"state":"idle","needFiles":0}`, nil).
+		On("find /home/dev/projects ( -name node_modules -o -name .stversions ) -prune -o -name *.sync-conflict-* -print", "", nil)
+	e, _ := syncEnv(h, []string{"projects"}, "")
+	e.Config.Waker = "pi"
+	s, err := GetSyncState(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Connected || s.Waiting != 4 || s.Relay != "pi" || !s.RelayConnected || s.RelayWaiting != 0 || !s.RelayHasAll() {
+		t.Errorf("state = %+v", s)
+	}
+
+	// No waker, or a waker that doesn't share the folder: no relay.
+	e.Config.Waker = NoWaker
+	if s, _ := GetSyncState(ctx, e); s.Relay != "" || s.RelayHasAll() {
+		t.Errorf("no waker: %+v", s)
 	}
 }
 

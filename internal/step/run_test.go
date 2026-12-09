@@ -114,6 +114,20 @@ func TestRunSkipsByRoleAndWSL(t *testing.T) {
 	}
 }
 
+func TestRunSkipsWhenConditionIsFalse(t *testing.T) {
+	t.Parallel()
+	env, _ := newEnv(config.RoleClient, false, "")
+	pass := func(context.Context, *Env) Result { return Pass() }
+	never := Step{ID: "never", Title: title("never"), Roles: []config.Role{config.RoleClient},
+		When: func(*Env) bool { return false }, Check: pass}
+	always := Step{ID: "always", Title: title("always"), Roles: []config.Role{config.RoleClient},
+		When: func(*Env) bool { return true }, Check: pass}
+	rep := Run(context.Background(), env, []Step{never, always}, ModeCheck)
+	if len(rep.Outcomes) != 1 || rep.Outcomes[0].ID != "always" {
+		t.Errorf("outcomes = %+v", rep.Outcomes)
+	}
+}
+
 func TestRunManualStep(t *testing.T) {
 	t.Parallel()
 	env, out := newEnv(config.RoleBox, false, "")

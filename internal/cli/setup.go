@@ -20,6 +20,7 @@ func newInitCmd(app *App) *cobra.Command {
 		role  string
 		yes   bool
 		sync  string
+		relay bool
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -57,6 +58,9 @@ func newInitCmd(app *App) *cobra.Command {
 			}
 			if cmd.Flags().Changed("sync") {
 				cfg.Sync = parseSyncFlag(sync)
+			}
+			if cmd.Flags().Changed("relay") {
+				cfg.Relay = relay
 			}
 
 			u.Heading("roost init")
@@ -106,6 +110,7 @@ func newInitCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&flags.RCDir, "rc-dir", "", "box: where Remote Control starts new sessions (default: the navigator folder, which opens projects for you)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "accept every default and fix without asking")
 	cmd.Flags().StringVar(&sync, "sync", "", "client: home folders to keep in sync with the box, comma-separated (e.g. projects,.claude/projects), or none")
+	cmd.Flags().BoolVar(&relay, "relay", false, "waker: keep a copy of the box's synced folders, so the laptop's changes reach the box even when they're never on together")
 	return cmd
 }
 
@@ -215,6 +220,10 @@ func nextSteps(u *ui.UI, cfg config.Config) {
 		u.Println("Next: roost attach   — opens your persistent terminal on " + cfg.Box)
 	case config.RoleWaker:
 		u.Println("Next: from your laptop, or your phone (Termius → " + cfg.Name + "): roost wake")
+		if cfg.Relay {
+			u.Println("      On your laptop, run roost init once more: it then syncs through " + cfg.Name + " too.")
+			u.Println("      Progress of the first copy here: roost sync status")
+		}
 	}
 }
 

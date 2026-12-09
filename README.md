@@ -139,6 +139,7 @@ The PC can then sleep when you're not using it. Wake-on-LAN only works inside yo
 1. Write **Raspberry Pi OS Lite (64-bit)** to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Ubuntu Server works too. In its settings: hostname `pi`, **the same username as your other machines**, SSH on.
 2. Plug the Pi into **the same router as the PC, by cable**, and power it on.
 3. From your laptop: `ssh <you>@pi.local`, run the `curl … | sh` command, and choose **waker** → `pi` → box `devbox`. With the PC on, Roost fetches its network card address by itself.
+4. Optional, if the laptop and PC are often not on at the same time: `roost init --relay` on the Pi. It then keeps a copy of your synced folders and passes changes on (see [Keep your laptop and box in sync](#keep-your-laptop-and-box-in-sync)). Afterwards, run `roost init` once more on the laptop.
 
 ### 3. The laptop
 
@@ -177,6 +178,8 @@ Each test follows every stage (offline, back on the network, Windows logged in, 
 Work on either machine. On the laptop, `roost init` lists your home folders with their sizes. Installed-tool folders like `go/` and `Android/` are marked as not recommended, and loose files directly in your home folder are flagged, because only folders sync. You choose which folders to keep the same on both machines. If they contain big subfolders (an old `archive/`, a 27 GB reference library), you can leave those out. It also asks whether to include your Claude chat history, so `claude --resume` works anywhere. [Syncthing](https://syncthing.net) then keeps everything in sync directly over your private network. When one machine is off, its changes wait and sync as soon as it's back.
 
 **With a waker (a Pi), the box doesn't have to be awake first.** When you work on the laptop while the box sleeps, the laptop asks the Pi to wake it (checking once a minute, at most every 10 minutes), and your changes go straight to it. **Before closing the laptop, run `roost done`.** It picks up your latest changes, wakes the box if needed, waits until everything has arrived, and says *"Safe to close"*. Or it tells you exactly what's still only on the laptop.
+
+**With the Pi as a relay, the two never have to be on together.** Run `roost init --relay` on the Pi (with the PC on). It shows how big your synced folders are next to the Pi's free space, asks which to keep (all, by default), and the PC then copies them over; the first copy takes hours, `roost sync status` on the Pi shows the progress. Then run `roost init` on the laptop, which adds the Pi as a second sync partner. From then on, your changes go to whichever is on: close the laptop while the PC is off, and the PC picks them up from the Pi when it's back. `roost done` says *"Safe to close"* as soon as the Pi has everything, and auto-wake doesn't wake the PC for changes the Pi already holds. The Pi needs room for everything you sync (Roost refuses to use more than 90% of its free space).
 
 **Nothing is lost:**
 - **The first sync is a merge.** A file on only one side is copied to the other. A file that differs keeps both versions: the newer edit, plus the other as `name.sync-conflict-<date>.ext`. You see the sizes on both machines and confirm before it starts.
@@ -229,6 +232,7 @@ By default your devices meet through Tailscale's free servers (your data still g
 | `roost sync status` / `pause` / `resume` / `off` | Laptop ↔ box sync: what's waiting, conflicts; `off` stops syncing and keeps every file |
 | `roost init --sync projects,documents` | Choose the synced folders without the question (`--sync none` for none) |
 | `roost init --waker pi` / `--waker none` | Which device wakes the box when your changes are waiting |
+| `roost init --relay` | On the waker: also keep a copy of the synced folders and pass changes between laptop and box |
 | `roost init --login-server https://…` | Use your own Tailscale-compatible server (Headscale) instead of Tailscale's |
 
 ## Update and uninstall
@@ -263,6 +267,8 @@ Nothing is hidden, and every change can be undone.
 | Ubuntu (laptop, with a waker) | user timer `~/.config/systemd/user/roost-autowake.{service,timer}` (runs `roost sync nudge` every minute) | `systemctl --user disable --now roost-autowake.timer`, delete both files |
 | Synced folders | `.stignore` (only if the folder had none), `.stfolder/` marker, `.stversions/` (30-day copies of replaced or deleted files) | delete them after `roost sync off` |
 | Pi (waker) | installs `wakeonlan` (apt); stores the box's network card address in `~/.config/roost/config.toml` | `sudo apt remove wakeonlan` |
+| Pi (waker, `--relay` only) | installs tmux, git, curl, Syncthing (apt); `loginctl enable-linger`; Syncthing as your user service (tailnet only, as above); a copy of each synced folder in your home folder, with `.stversions/` | `roost sync off`, `systemctl --user disable --now syncthing`, `sudo loginctl disable-linger $USER`, then delete the folders if you don't want the copy |
+| Laptop and box (with a relay waker) | the waker is added as a device to the synced folders | `roost sync off` on the waker; on the others, remove the device in Syncthing's GUI or leave it (it's just offline) |
 | Ubuntu (box) | navigator folder `~/.local/share/roost/navigator/CLAUDE.md`; Remote Control starts there (was: your home folder). `roost open` adds hidden windows to the `roost-rc` tmux server | delete the folder (and set `rc_dir`); `roost rc attach` to see or close windows |
 | Roost | `~/.config/roost/` | delete it |
 

@@ -140,6 +140,33 @@ func (c *Client) PutDevice(ctx context.Context, d Device) error {
 	return c.do(ctx, "PUT", "/rest/config/devices/"+url.PathEscape(d.DeviceID), d, nil)
 }
 
+// SetDevicePaused pauses or resumes all syncing with a device (it then
+// disconnects, as if it were off).
+func (c *Client) SetDevicePaused(ctx context.Context, deviceID string, paused bool) error {
+	return c.do(ctx, "PATCH", "/rest/config/devices/"+url.PathEscape(deviceID), map[string]bool{"paused": paused}, nil)
+}
+
+// Devices returns the configured devices (this one included).
+func (c *Client) Devices(ctx context.Context) ([]Device, error) {
+	var ds []Device
+	err := c.do(ctx, "GET", "/rest/config/devices", nil, &ds)
+	return ds, err
+}
+
+// DeviceIDByName returns the ID of the device with this name, or "".
+func (c *Client) DeviceIDByName(ctx context.Context, name string) (string, error) {
+	ds, err := c.Devices(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, d := range ds {
+		if d.Name == name {
+			return d.DeviceID, nil
+		}
+	}
+	return "", nil
+}
+
 // FolderDevice is a device a folder is shared with.
 type FolderDevice struct {
 	DeviceID string `json:"deviceID"`
@@ -196,6 +223,12 @@ func (c *Client) PutFolder(ctx context.Context, f Folder) error {
 	return c.do(ctx, "PUT", "/rest/config/folders/"+url.PathEscape(f.ID), f, nil)
 }
 
+// SetFolderDevices changes only the devices a folder is shared with; its
+// other settings (paused, versioning, ...) stay as they are.
+func (c *Client) SetFolderDevices(ctx context.Context, id string, devices []FolderDevice) error {
+	return c.do(ctx, "PATCH", "/rest/config/folders/"+url.PathEscape(id), map[string][]FolderDevice{"devices": devices}, nil)
+}
+
 // SetPaused pauses or resumes a folder.
 func (c *Client) SetPaused(ctx context.Context, id string, paused bool) error {
 	return c.do(ctx, "PATCH", "/rest/config/folders/"+url.PathEscape(id), map[string]bool{"paused": paused}, nil)
@@ -247,10 +280,12 @@ func (c *Client) PeerCompletion(ctx context.Context, folder, deviceID string) (C
 
 // FolderStatus is this side's view of a folder.
 type FolderStatus struct {
-	State     string `json:"state"` // idle, scanning, syncing, error, ...
-	NeedFiles int    `json:"needFiles"`
-	Errors    int    `json:"errors"`
-	PullErrs  int    `json:"pullErrors"`
+	State       string `json:"state"` // idle, scanning, syncing, error, ...
+	NeedFiles   int    `json:"needFiles"`
+	NeedBytes   int64  `json:"needBytes"`
+	GlobalBytes int64  `json:"globalBytes"`
+	Errors      int    `json:"errors"`
+	PullErrs    int    `json:"pullErrors"`
 }
 
 // Status returns this side's state for a folder.

@@ -34,10 +34,12 @@ Run order = table order. B = box, C = client. **Fix**: auto = roost fixes it; ma
 | `phone` | a phone on the tailnet | B C | | manual (app download links); init waits and re-checks | tailnet peer OS android/iOS |
 | `box-reachable` | the box answers over Tailscale | C W | | manual (set up / switch on the box); init waits | `tailscale ping --c 1 --timeout 3s --until-direct=false <box>` (relayed pongs count); status says offline vs. unknown |
 | `sync-folders` | chosen folders shared laptop ↔ box | C | | auto: lists home folders with sizes (tool folders marked, loose files flagged), asks which (+ big subfolders to skip → `sync_skip`, + Claude history), explains the merge with sizes on both sides, confirms; box side via SSH `roost sync join` (paused) → laptop `Share` (paused) → `sync resume` on both | local folders exist, unpaused, shared with the box |
+| `sync-relay` | the laptop also syncs with a waker that keeps a copy | C | | auto: SSH `roost sync id --shared --no-sizes` on the waker → laptop `Share` (adds the waker to the folders both carry) → SSH `roost sync join --add` on the waker | waker folders shared with this laptop; passes when the waker keeps no copy (or is older than 0.3) |
 | `sync-autowake` | laptop wakes the box (via the waker) when changes are waiting | C | | auto: asks the waker's name (suggests `pi` if on the tailnet) or `none`; installs `roost-autowake.{service,timer}` | unit files match, timer active; passes when no folders or `waker = "none"` |
 | `sync-healthy` | box connected, nothing waiting, no conflict copies | C | | manual (resolve conflicts; wake the box) | REST connections + completion + db/status; `find … *.sync-conflict-*` |
 | `wakeonlan-installed` | the `wakeonlan` tool | W | | auto (apt) | `LookPath` |
 | `box-mac-known` | the waker knows the box's wired MAC | W | | auto: SSH `roost status --json` on the box → `wake_mac`, saved as `box_mac` | config `box_mac` set |
+| `relay-folders` | the waker keeps a copy of the box's folders (`relay = true` only) | W | | auto: SSH `roost sync id --shared` on the box (folders + sizes), shows them against free space, asks which (all by default), refuses above 90% of free space, confirms; waker `Share` (paused) → SSH `roost sync join --add` on the box → resume here | config `sync` set; each folder running and shared with the box |
 | `box-healthy` | SSH to the box works and its own doctor passes | C | | manual (approve SSH once / fix on the box); init waits | `ssh -o BatchMode=yes … <user>@<box> $HOME/.local/bin/roost doctor --json` |
 
 ## Naming
