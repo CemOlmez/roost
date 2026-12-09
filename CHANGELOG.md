@@ -4,6 +4,8 @@ All notable user-visible changes. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
 ### Fixed
 - Relay: folders already on the waker no longer count against its free space, so more can be added later (`roost init --relay --sync <all the folders>`). Choosing too many asks again instead of failing, and the message names the limit.
 - Folder sizes no longer include `.stversions/` (old versions stay on each machine and are never sent).
